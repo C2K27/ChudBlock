@@ -1,0 +1,6 @@
+{
+  "name": "ChudBlock",
+  "description": "Lightweight Manifest V3 browser extension that filters far-right and far-left extremists, toxic creators, harassment, and rage-bait locally across YouTube, X, Reddit, and TikTok.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
