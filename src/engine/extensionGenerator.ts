@@ -29,12 +29,12 @@ export function generateShortReadme(
 A lightweight, privacy-first Manifest V3 browser extension that filters far-right and far-left extremists, toxic creators, hate speech, and rage-bait across YouTube, X, Reddit, and TikTok locally in your browser.
 
 ## Features
-- **Ready on Install**: Ships with a built-in starter blocklist (${creatorCount} creators and ${keywordCount} phrases), with an independent toggle for far-left extremist rules.
-- **One-Click Blocking**: Adds a compact block button to cards and comments, plus a right-click context menu action.
-- **Smart Context Filtering**: Hides outrage and harassment keywords locally while sparing journalism, research, and critique.
-- **Subscribable Lists & Export**: Subscribe to community blocklist URLs and export rules to JSON, plain text, or uBlock Origin format from Settings.
+- **Ready on Install**: Ships with a built-in starter blocklist (${creatorCount} creators and ${keywordCount} phrases) covering right-wing commentary, anti-woke rage-bait, far-right extremists, far-left extremists, tankie clip channels, and violent rhetoric, with an independent toggle for far-left rules.
+- **One-Click Blocking**: Adds compact block buttons to cards and comments plus a right-click context menu action.
+- **Context Shield**: Local keyword matching that blocks hate speech and rage-bait while sparing journalism, research, and critique.
+- **Options, Subscriptions & Export**: Manage blocked creators, keywords, the far-left filter toggle, and community URLs in Options, and export to JSON, plain text, or uBlock Origin.
 - **Clean Feed Replacement**: Smoothly collapses blocked items into a subtle bar with one-click Peek, or switches to full removal or blur.
-- **Cross-Browser Sync**: Syncs your rules via your browser profile across Chrome, Edge, Brave, Firefox, and Firefox for Android.
+- **Cross-Browser Sync**: Syncs rules via your browser profile across Chrome, Edge, Brave, Firefox, and Firefox for Android.
 
 ## Install (Unpacked)
 1. Download and unzip this extension folder.
@@ -42,10 +42,10 @@ A lightweight, privacy-first Manifest V3 browser extension that filters far-righ
 3. **Firefox**: Open \`about:debugging#/runtime/this-firefox\`, click **Load Temporary Add-on**, and select \`manifest.json\`.
 
 ## Privacy
-ChudBlock runs strictly as a local browser extension. All DOM scanning and text matching stay on your device, and browsing history is never sent to external servers.
+All page scanning and text matching run strictly on your device. Browsing history and watch habits are never sent to external servers.
 
 ## Support
-Free and open source. If it saves your sanity: [buymeacoffee.com/zhmurki](https://buymeacoffee.com/zhmurki)
+Free and open source: [buymeacoffee.com/zhmurki](https://buymeacoffee.com/zhmurki)
 `;
 }
 

@@ -133,7 +133,7 @@ export const ExportPackageView: React.FC<ExportPackageViewProps> = ({
           <div className="pt-1">
             <h2 className="text-xl font-bold text-[#F1F5EF] leading-tight">ChudBlock</h2>
             <p className="text-xs text-[#9AA499] mt-0.5">
-              Lightweight, privacy-first Manifest V3 feed filter for YouTube, X, Reddit, and TikTok.
+              Lightweight, privacy-first Manifest V3 extension filtering far-right and far-left extremists, toxic creators, and rage-bait on YouTube, X, Reddit, and TikTok.
             </p>
           </div>
 
@@ -143,19 +143,19 @@ export const ExportPackageView: React.FC<ExportPackageViewProps> = ({
               <h3 className="text-sm font-semibold text-[#F1F5EF]">What It Does</h3>
               <ul className="space-y-1.5 list-disc pl-4 text-[#B7C1B5]">
                 <li>
-                  <strong className="text-[#E6EAE4]">Works on install:</strong> Includes a built-in starter blocklist ({creators.length} creators, {keywords.length} keywords).
+                  <strong className="text-[#E6EAE4]">Works on install:</strong> Built-in starter blocklist ({creators.length} creators, {keywords.length} keywords) with an independent toggle for far-left extremists and tankie clip channels.
                 </li>
                 <li>
                   <strong className="text-[#E6EAE4]">One-click blocking:</strong> Adds compact block buttons on cards and comments plus a right-click menu action.
                 </li>
                 <li>
-                  <strong className="text-[#E6EAE4]">Context filtering:</strong> Blocks hate speech and rage-bait locally while sparing journalism and critique.
+                  <strong className="text-[#E6EAE4]">Context Shield:</strong> Blocks hate speech and rage-bait locally while sparing journalism, research, and critique.
                 </li>
                 <li>
-                  <strong className="text-[#E6EAE4]">Subscribable lists:</strong> Import community URLs and export to JSON, plain text, or uBlock Origin.
+                  <strong className="text-[#E6EAE4]">Options &amp; subscriptions:</strong> Manage creators, keywords, far-left filtering, community URLs, and JSON/uBlock Origin exports.
                 </li>
                 <li>
-                  <strong className="text-[#E6EAE4]">Clean feeds:</strong> Collapses blocked posts into a subtle bar with one-click Peek, or switches to full removal or blur.
+                  <strong className="text-[#E6EAE4]">Clean feeds:</strong> Collapses blocked items into a subtle bar with one-click Peek, or switches to full removal or blur.
                 </li>
               </ul>
             </div>
