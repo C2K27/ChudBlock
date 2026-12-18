@@ -1,36 +1,72 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
+  Upload,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { FILTER_CATEGORY_META } from '../data/starterData';
 import {
+  classifyCategory,
+  exportProfileBackup,
   exportToChudBlockJson,
   exportToPlainText,
   exportToUBlockOrigin,
   parseImportedList,
 } from '../engine/matcher';
 import {
+  AllowlistedChannel,
   BlockedCreator,
   ChudBlockConfig,
   CommunitySubscription,
+  DisplayMode,
+  FilterCategoryKey,
   KeywordRule,
+  LiveUpdateIntervalMinutes,
   Platform,
 } from '../types/chudblock';
-import { ExportPackageView } from './ExportPackageView';
+import {
+  SegmentedControl,
+  TACTICAL_EASE,
+  TactileSwitch,
+} from './MotionControls';
+import { formatRelativeTime } from './NotificationCenter';
+
+type SettingsTab = 'categories' | 'rules' | 'subscriptions' | 'backup';
 
 interface BlocklistStudioProps {
   config: ChudBlockConfig;
   creators: BlockedCreator[];
   keywords: KeywordRule[];
+  allowlist: AllowlistedChannel[];
   subscriptions: CommunitySubscription[];
+  checkingUpdates: boolean;
+  lastCheckedAt: string | null;
+  lastUpdateSummary: string;
+  onCheckLiveUpdates: () => void;
+  onUpdateConfig: (patch: Partial<ChudBlockConfig>) => void;
   onAddCreator: (handle: string, displayName: string, platform: Platform) => void;
   onRemoveCreator: (id: string) => void;
+  onToggleMuteCreator: (id: string) => void;
+  onBulkMuteCreators: (ids: string[], muted: boolean) => void;
   onAddKeyword: (phrase: string, weight: number, category: string) => void;
   onRemoveKeyword: (id: string) => void;
+  onToggleMuteKeyword: (id: string) => void;
+  onBulkMuteKeywords: (ids: string[], muted: boolean) => void;
+  onUnmuteAll: () => void;
+  onAddAllowlist: (
+    handle: string,
+    displayName: string,
+    platform: Platform | 'all'
+  ) => void;
+  onRemoveAllowlist: (id: string) => void;
+  onToggleCategory: (category: FilterCategoryKey) => void;
+  onSetAllCategories: (enabled: boolean) => void;
   onToggleSubscription: (id: string) => void;
   onAddCustomSubscription: (
     name: string,
@@ -38,74 +74,170 @@ interface BlocklistStudioProps {
     parsedCreators: Omit<BlockedCreator, 'id' | 'source' | 'subscriptionId' | 'addedAt'>[],
     parsedKeywords: Omit<KeywordRule, 'id' | 'source' | 'subscriptionId'>[]
   ) => void;
-  onRefreshSubscriptions: () => void;
-  onToggleFarLeft: () => void;
-  onDownloadExtensionZip: () => void;
-  zipBusy?: boolean;
+  onRestoreBackup: (rawJson: string) => { ok: boolean; error?: string };
+  onResetDefaults: () => void;
   onNotify: (msg: string) => void;
 }
+
+const DISPLAY_MODE_OPTIONS: { id: DisplayMode; label: string }[] = [
+  { id: 'collapsed', label: 'Collapsed' },
+  { id: 'remove', label: 'Remove' },
+  { id: 'blur', label: 'Blur' },
+];
+
+const UPDATE_INTERVAL_OPTIONS: { id: string; label: string }[] = [
+  { id: '0', label: 'Off' },
+  { id: '15', label: '15m' },
+  { id: '60', label: '1h' },
+  { id: '360', label: '6h' },
+  { id: '1440', label: '24h' },
+];
 
 export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
   config,
   creators,
   keywords,
+  allowlist,
   subscriptions,
+  checkingUpdates,
+  lastCheckedAt,
+  lastUpdateSummary,
+  onCheckLiveUpdates,
+  onUpdateConfig,
   onAddCreator,
   onRemoveCreator,
+  onToggleMuteCreator,
+  onBulkMuteCreators,
   onAddKeyword,
   onRemoveKeyword,
+  onToggleMuteKeyword,
+  onBulkMuteKeywords,
+  onUnmuteAll,
+  onAddAllowlist,
+  onRemoveAllowlist,
+  onToggleCategory,
+  onSetAllCategories,
   onToggleSubscription,
   onAddCustomSubscription,
-  onRefreshSubscriptions,
-  onToggleFarLeft,
-  onDownloadExtensionZip,
-  zipBusy = false,
+  onRestoreBackup,
+  onResetDefaults,
   onNotify,
 }) => {
-  const [activeTab, setActiveTab] = useState<'rules' | 'subscriptions' | 'export' | 'package'>('rules');
+  const prefersReducedMotion = useReducedMotion();
+  const [activeTab, setActiveTab] = useState<SettingsTab>('categories');
 
-  // Rule add forms
   const [newHandle, setNewHandle] = useState('');
   const [newPlatform, setNewPlatform] = useState<Platform>('youtube');
   const [newKeyword, setNewKeyword] = useState('');
   const [newWeight, setNewWeight] = useState<number>(2);
+  const [newAllowHandle, setNewAllowHandle] = useState('');
+  const [newAllowPlatform, setNewAllowPlatform] = useState<Platform | 'all'>('all');
   const [ruleFilter, setRuleFilter] = useState('');
+  const [ruleCategoryFilter, setRuleCategoryFilter] = useState<
+    'all' | 'muted' | FilterCategoryKey
+  >('all');
 
-  // Custom subscription import state
+  const [confirmingReset, setConfirmingReset] = useState(false);
+
   const [subName, setSubName] = useState('');
   const [subUrl, setSubUrl] = useState('');
   const [subRawText, setSubRawText] = useState('');
   const [subLoading, setSubLoading] = useState(false);
 
-  // Export state
   const [exportFormat, setExportFormat] = useState<'json' | 'ublock' | 'plaintext'>('ublock');
   const [copiedExport, setCopiedExport] = useState(false);
+  const [restoreJsonText, setRestoreJsonText] = useState('');
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!confirmingReset) return;
+    const timer = setTimeout(() => setConfirmingReset(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmingReset]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<FilterCategoryKey, { creators: number; keywords: number }> = {
+      commentary: { creators: 0, keywords: 0 },
+      rageBait: { creators: 0, keywords: 0 },
+      farRight: { creators: 0, keywords: 0 },
+      farLeft: { creators: 0, keywords: 0 },
+      manosphere: { creators: 0, keywords: 0 },
+    };
+    for (const c of creators) {
+      if (!c.muted) counts[classifyCategory(c.category)].creators += 1;
+    }
+    for (const k of keywords) {
+      if (!k.muted) counts[classifyCategory(k.category)].keywords += 1;
+    }
+    return counts;
+  }, [creators, keywords]);
 
   const filteredCreators = useMemo(() => {
     const q = ruleFilter.trim().toLowerCase();
-    if (!q) return creators;
-    return creators.filter(
-      (c) =>
+    return creators.filter((c) => {
+      if (ruleCategoryFilter === 'muted' && !c.muted) return false;
+      if (
+        ruleCategoryFilter !== 'all' &&
+        ruleCategoryFilter !== 'muted' &&
+        classifyCategory(c.category) !== ruleCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         c.handle.toLowerCase().includes(q) ||
         c.displayName.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q)
-    );
-  }, [creators, ruleFilter]);
+      );
+    });
+  }, [creators, ruleFilter, ruleCategoryFilter]);
 
   const filteredKeywords = useMemo(() => {
     const q = ruleFilter.trim().toLowerCase();
-    if (!q) return keywords;
-    return keywords.filter(
-      (k) =>
+    return keywords.filter((k) => {
+      if (ruleCategoryFilter === 'muted' && !k.muted) return false;
+      if (
+        ruleCategoryFilter !== 'all' &&
+        ruleCategoryFilter !== 'muted' &&
+        classifyCategory(k.category) !== ruleCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         k.phrase.toLowerCase().includes(q) || k.category.toLowerCase().includes(q)
-    );
-  }, [keywords, ruleFilter]);
+      );
+    });
+  }, [keywords, ruleFilter, ruleCategoryFilter]);
+
+  const mutableMatchingCreatorIds = useMemo(
+    () =>
+      filteredCreators
+        .filter((c) => c.source !== 'subscription')
+        .map((c) => c.id),
+    [filteredCreators]
+  );
+
+  const mutableMatchingKeywordIds = useMemo(
+    () =>
+      filteredKeywords
+        .filter((k) => k.source !== 'subscription')
+        .map((k) => k.id),
+    [filteredKeywords]
+  );
+
+  const mutedCount = useMemo(
+    () =>
+      creators.filter((c) => c.muted).length + keywords.filter((k) => k.muted).length,
+    [creators, keywords]
+  );
 
   const exportOutput = useMemo(() => {
-    if (exportFormat === 'json') return exportToChudBlockJson(creators, keywords);
+    if (exportFormat === 'json') return exportToChudBlockJson(creators, keywords, allowlist);
     if (exportFormat === 'ublock') return exportToUBlockOrigin(creators, keywords);
     return exportToPlainText(creators, keywords);
-  }, [exportFormat, creators, keywords]);
+  }, [exportFormat, creators, keywords, allowlist]);
 
   const handleAddCreatorSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,6 +265,20 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
     setNewKeyword('');
   };
 
+  const handleAddAllowlistSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newAllowHandle.trim();
+    if (!trimmed) return;
+    const formatted =
+      trimmed.startsWith('@') || trimmed.startsWith('u/')
+        ? trimmed
+        : newAllowPlatform === 'reddit'
+          ? `u/${trimmed}`
+          : `@${trimmed}`;
+    onAddAllowlist(formatted, formatted.replace(/^(@|u\/)/, ''), newAllowPlatform);
+    setNewAllowHandle('');
+  };
+
   const handleImportSubscription = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanUrl = subUrl.trim();
@@ -147,22 +293,20 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
           payloadText = await res.text();
         }
       } catch {
-        // CORS or unreachable URL fallback message
+        // CORS or unreachable URL fallback
       } finally {
         setSubLoading(false);
       }
     }
 
     if (!payloadText) {
-      onNotify(
-        'Could not fetch that URL directly in the browser. Paste list contents below to import locally.'
-      );
+      onNotify('Could not fetch URL. Paste list contents below instead.');
       return;
     }
 
     const parsed = parseImportedList(payloadText);
     if (parsed.creators.length === 0 && parsed.keywords.length === 0) {
-      onNotify('No valid @handles or keywords were found in the imported list.');
+      onNotify('No valid handles or keywords found.');
       return;
     }
 
@@ -180,7 +324,7 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
   const handleCopyExport = () => {
     navigator.clipboard?.writeText(exportOutput);
     setCopiedExport(true);
-    onNotify('Copied filter rules to clipboard');
+    onNotify('Copied filter rules');
     setTimeout(() => setCopiedExport(false), 1800);
   };
 
@@ -197,444 +341,983 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const handleDownloadProfileBackup = () => {
+    const json = exportProfileBackup({
+      config,
+      creators,
+      keywords,
+      allowlist,
+      subscriptions,
+    });
+    const today = new Date().toISOString().split('T')[0];
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chudblock-backup-${today}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onNotify(`Downloaded chudblock-backup-${today}.json`);
+  };
+
+  const handleRestoreFromFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = onRestoreBackup(text);
+      if (result.ok) {
+        setRestoreError(null);
+        setRestoreJsonText('');
+      } else {
+        setRestoreError(result.error || 'Could not restore backup.');
+      }
+    } catch {
+      setRestoreError('Could not read the selected file.');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRestoreFromText = (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = onRestoreBackup(restoreJsonText);
+    if (result.ok) {
+      setRestoreError(null);
+      setRestoreJsonText('');
+    } else {
+      setRestoreError(result.error || 'Could not restore backup.');
+    }
+  };
+
+  const tabTransition = prefersReducedMotion
+    ? { duration: 0.01 }
+    : { duration: 0.15, ease: TACTICAL_EASE };
+
   return (
-    <div className="space-y-8">
-      {/* Settings Sub-Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-[#242A25]">
-        <div>
-          <h1 className="text-2xl font-bold text-[#F1F5EF] tracking-tight">
-            Settings & Blocklists
-          </h1>
-          <p className="text-sm text-[#95A094] mt-1">
-            Manage blocked creators and keywords, configure community subscriptions, export filter lists, and package the browser extension.
-          </p>
-        </div>
-
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#141715] border border-[#262C27] self-start">
-          {[
-            { id: 'rules', label: 'Rules' },
+    <div className="space-y-8 w-full max-w-full min-w-0">
+      {/* Minimal Header & 4-Tab Hairline Sub-Navigation */}
+      <div className="space-y-4 border-b border-white/[0.08]">
+        <h1 className="font-display text-xl font-semibold text-white tracking-tight">
+          Settings
+        </h1>
+        <SegmentedControl
+          layoutId="settings-sub-tab"
+          ariaLabel="Settings sections"
+          variant="underline"
+          size="md"
+          options={[
+            { id: 'categories', label: 'Categories' },
+            { id: 'rules', label: 'Rules & Allowlist' },
             { id: 'subscriptions', label: 'Subscriptions' },
-            { id: 'export', label: 'Export Rules' },
-            { id: 'package', label: 'Extension Package' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() =>
-                setActiveTab(tab.id as 'rules' | 'subscriptions' | 'export' | 'package')
-              }
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'bg-[#252C26] text-[#F1F5EF] border border-[#3B463C]'
-                  : 'text-[#8E998D] hover:text-[#DDE3DB] border border-transparent'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+            { id: 'backup', label: 'Backup' },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+          className="max-w-full"
+        />
       </div>
 
-      {/* Extension Controls & Manifest V3 Package Download */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-5 rounded-lg border border-[#262C27] bg-[#141715] px-4 py-3.5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#F1F5EF]">
-              Far-Left Extremist Filter
-            </div>
-            <p className="text-xs text-[#95A094] mt-0.5 leading-relaxed">
-              Blocks authoritarian commentators, tankie clip channels, and violent rhetoric phrases.
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={config.blockFarLeftExtremists}
-            onClick={onToggleFarLeft}
-            className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
-              config.blockFarLeftExtremists
-                ? 'bg-[#212B19] text-[#B9DC7D] border-[#667F3C]'
-                : 'bg-[#101311] text-[#8E998D] border-[#2C332D] hover:text-white'
-            }`}
+      {/* Per-Tab Minimal Views */}
+      <AnimatePresence mode="wait" initial={false}>
+        {/* TAB 1: CATEGORIES & BEHAVIOR */}
+        {activeTab === 'categories' && (
+          <motion.div
+            key="settings-categories"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={tabTransition}
+            className="max-w-3xl space-y-10"
           >
-            {config.blockFarLeftExtremists ? 'Enabled' : 'Disabled'}
-          </button>
-        </section>
-
-        <section className="lg:col-span-7 rounded-lg border border-[#262C27] bg-[#141715] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#F1F5EF]">
-              Install Browser Extension (Manifest V3 Package)
-            </div>
-            <p className="text-xs text-[#95A094] mt-0.5 leading-relaxed">
-              Packages your current rules into a ready-to-load Manifest V3 extension (.zip) for Chrome, Edge, Brave, and Firefox (Load Unpacked).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onDownloadExtensionZip}
-            disabled={zipBusy}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#7E9A4E] text-[#0C0E0D] text-xs font-semibold hover:bg-[#95B55E] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{zipBusy ? 'Packaging...' : 'Download MV3 Zip'}</span>
-          </button>
-        </section>
-      </div>
-
-      {/* TAB 1: BLOCKED CREATORS & KEYWORDS */}
-      {activeTab === 'rules' && (
-        <div className="space-y-6">
-          {/* Search Filter for Tables */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs text-[#9AA499] tabular-nums">
-              Showing {filteredCreators.length} blocked creators · {filteredKeywords.length} keyword rules
-            </div>
-            <input
-              type="text"
-              value={ruleFilter}
-              onChange={(e) => setRuleFilter(e.target.value)}
-              placeholder="Filter creators or keywords..."
-              className="sm:w-64 px-3 py-1.5 text-xs rounded-md bg-[#141715] border border-[#262C27] text-[#E6EAE4] placeholder:text-[#6D776C] focus:border-[#7E9A4E] focus:outline-none"
-            />
-          </div>
-
-          {/* Two-Column Tables: Blocked Creators & Keywords */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-            {/* Creators Table */}
-            <section className="rounded-lg border border-[#262C27] bg-[#141715] overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-[#242A25] flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#F1F5EF]">
-                  Blocked Creators & Channels
-                </h2>
-                <span className="font-mono text-xs text-[#9AA499] tabular-nums">
-                  {filteredCreators.length}
-                </span>
+            {/* Starter Categories Hairline List */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-zinc-100">Filter Categories</h2>
+                <div className="flex items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => onSetAllCategories(true)}
+                    className="text-zinc-200 hover:text-white font-medium transition-colors"
+                  >
+                    Enable all
+                  </button>
+                  <span className="text-zinc-700" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => onSetAllCategories(false)}
+                    className="text-zinc-500 hover:text-zinc-200 font-medium transition-colors"
+                  >
+                    Disable all
+                  </button>
+                </div>
               </div>
 
-              <form
-                onSubmit={handleAddCreatorSubmit}
-                className="p-3 bg-[#101311] border-b border-[#222823] flex flex-wrap sm:flex-nowrap gap-2"
-              >
+              <div className="divide-y divide-white/[0.06] border-y border-white/[0.08]">
+                {FILTER_CATEGORY_META.map((cat) => {
+                  const isOn = config.categoryToggles[cat.key] !== false;
+                  const counts = categoryCounts[cat.key];
+                  return (
+                    <div
+                      key={cat.key}
+                      className={`py-3.5 flex items-center justify-between gap-4 transition-opacity ${
+                        isOn ? 'opacity-100' : 'opacity-55'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2 h-2 rounded-[2px] shrink-0"
+                            style={{ backgroundColor: cat.color }}
+                          />
+                          <span className="text-sm font-medium text-zinc-100">
+                            {cat.label}
+                          </span>
+                        </div>
+                        <div className="text-xs text-zinc-500 mt-0.5 tabular-nums">
+                          {cat.description} ·{' '}
+                          <span className="font-mono text-[11px]">
+                            {counts.creators} creators, {counts.keywords} keywords
+                          </span>
+                        </div>
+                      </div>
+
+                      <TactileSwitch
+                        checked={isOn}
+                        onChange={() => onToggleCategory(cat.key)}
+                        ariaLabel={`Toggle ${cat.label}`}
+                        size="md"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+              {/* Live Updates & Notifications */}
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-100">
+                    Live Updates & Notifications
+                  </h2>
+                  <p className="text-xs text-zinc-500 mt-0.5 tabular-nums">
+                    Last checked {formatRelativeTime(lastCheckedAt)} · {lastUpdateSummary}
+                  </p>
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                  onClick={onCheckLiveUpdates}
+                  disabled={checkingUpdates}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-zinc-100 text-zinc-950 text-xs font-semibold hover:bg-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                  />
+                  <span>{checkingUpdates ? 'Checking...' : 'Check now'}</span>
+                </motion.button>
+              </div>
+
+              <div className="divide-y divide-white/[0.06] border-y border-white/[0.08]">
+                <div className="py-3.5 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-zinc-100">
+                      Automatic live updates
+                    </div>
+                    <div className="text-xs text-zinc-500 mt-0.5">
+                      Refresh starter blocklists, community subscriptions, and rule changes automatically.
+                    </div>
+                  </div>
+                  <TactileSwitch
+                    checked={config.liveUpdatesEnabled}
+                    onChange={() =>
+                      onUpdateConfig({
+                        liveUpdatesEnabled: !config.liveUpdatesEnabled,
+                        liveUpdateIntervalMinutes:
+                          !config.liveUpdatesEnabled && config.liveUpdateIntervalMinutes === 0
+                            ? 60
+                            : config.liveUpdateIntervalMinutes,
+                      })
+                    }
+                    ariaLabel="Toggle automatic live updates"
+                    size="md"
+                  />
+                </div>
+
+                <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-zinc-100">Check interval</div>
+                    <div className="text-xs text-zinc-500 mt-0.5">
+                      How often live updates run in the background.
+                    </div>
+                  </div>
+                  <SegmentedControl
+                    layoutId="settings-update-interval"
+                    ariaLabel="Live update check interval"
+                    options={UPDATE_INTERVAL_OPTIONS}
+                    value={
+                      config.liveUpdatesEnabled
+                        ? String(config.liveUpdateIntervalMinutes)
+                        : '0'
+                    }
+                    onChange={(val) => {
+                      const minutes = Number(val) as LiveUpdateIntervalMinutes;
+                      onUpdateConfig({
+                        liveUpdatesEnabled: minutes > 0,
+                        liveUpdateIntervalMinutes: minutes,
+                      });
+                    }}
+                    className="self-start sm:self-auto"
+                  />
+                </div>
+
+                {[
+                  {
+                    label: 'Notification bell history',
+                    desc: 'Record updates and rule changes in the top bar notification drawer.',
+                    checked: config.notificationsEnabled,
+                    onChange: () =>
+                      onUpdateConfig({
+                        notificationsEnabled: !config.notificationsEnabled,
+                      }),
+                  },
+                  {
+                    label: 'Rule & blocklist alerts',
+                    desc: 'Notify when creators, keywords, or allowlist entries change.',
+                    checked: config.notifyOnRuleUpdates,
+                    onChange: () =>
+                      onUpdateConfig({
+                        notifyOnRuleUpdates: !config.notifyOnRuleUpdates,
+                      }),
+                  },
+                  {
+                    label: 'Subscription sync alerts',
+                    desc: 'Notify when enabled community lists finish refreshing.',
+                    checked: config.notifyOnSubscriptionSync,
+                    onChange: () =>
+                      onUpdateConfig({
+                        notifyOnSubscriptionSync: !config.notifyOnSubscriptionSync,
+                      }),
+                  },
+                  {
+                    label: 'Floating toast popups',
+                    desc: 'Show brief confirmation banners at the bottom corner.',
+                    checked: config.showToastNotifications,
+                    onChange: () =>
+                      onUpdateConfig({
+                        showToastNotifications: !config.showToastNotifications,
+                      }),
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="py-3.5 flex items-center justify-between gap-4"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-zinc-100">{item.label}</div>
+                      <div className="text-xs text-zinc-500 mt-0.5">{item.desc}</div>
+                    </div>
+                    <TactileSwitch
+                      checked={item.checked}
+                      onChange={item.onChange}
+                      ariaLabel={`Toggle ${item.label}`}
+                      size="md"
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Behavior & Preferences */}
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-zinc-100">Behavior</h2>
+
+              <div className="divide-y divide-white/[0.06] border-y border-white/[0.08]">
+                <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium text-zinc-100">Feed replacement</div>
+                    <div className="text-xs text-zinc-500 mt-0.5">
+                      How filtered items appear on YouTube, X, Reddit, and TikTok.
+                    </div>
+                  </div>
+                  <SegmentedControl
+                    layoutId="settings-display-mode"
+                    ariaLabel="Feed replacement display mode"
+                    options={DISPLAY_MODE_OPTIONS}
+                    value={config.displayMode}
+                    onChange={(displayMode) => onUpdateConfig({ displayMode })}
+                    className="self-start sm:self-auto"
+                  />
+                </div>
+
+                {[
+                  {
+                    label: 'Context Shield',
+                    desc: 'Spare journalism, research, documentaries, and critique.',
+                    checked: config.contextShieldEnabled,
+                    onChange: () =>
+                      onUpdateConfig({ contextShieldEnabled: !config.contextShieldEnabled }),
+                  },
+                  {
+                    label: 'Inline block buttons',
+                    desc: 'Show quick block buttons on feed items and comments.',
+                    checked: config.showInlineButtons,
+                    onChange: () =>
+                      onUpdateConfig({ showInlineButtons: !config.showInlineButtons }),
+                  },
+                  {
+                    label: 'Filter comment threads',
+                    desc: 'Apply rules inside reply sections.',
+                    checked: config.filterComments,
+                    onChange: () =>
+                      onUpdateConfig({ filterComments: !config.filterComments }),
+                  },
+                  {
+                    label: 'Switch click sound',
+                    desc: 'Play tactile audio on power switch toggles.',
+                    checked: config.soundEnabled,
+                    onChange: () => onUpdateConfig({ soundEnabled: !config.soundEnabled }),
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="py-3.5 flex items-center justify-between gap-4"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-zinc-100">{item.label}</div>
+                      <div className="text-xs text-zinc-500 mt-0.5">{item.desc}</div>
+                    </div>
+                    <TactileSwitch
+                      checked={item.checked}
+                      onChange={item.onChange}
+                      ariaLabel={`Toggle ${item.label}`}
+                      size="md"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-4 flex flex-wrap items-center justify-between gap-4">
+                <span className="text-xs text-zinc-500">
+                  Reset all categories, rules, and preferences to defaults.
+                </span>
+                <motion.button
+                  type="button"
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                  onClick={() => {
+                    if (confirmingReset) {
+                      onResetDefaults();
+                      setConfirmingReset(false);
+                    } else {
+                      setConfirmingReset(true);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                    confirmingReset
+                      ? 'bg-rose-500/15 border-rose-500/60 text-rose-300'
+                      : 'border-white/[0.12] text-zinc-300 hover:border-rose-500/50 hover:text-rose-300'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{confirmingReset ? 'Confirm reset' : 'Reset defaults'}</span>
+                </motion.button>
+              </div>
+            </section>
+          </motion.div>
+        )}
+
+        {/* TAB 2: RULES & ALLOWLIST */}
+        {activeTab === 'rules' && (
+          <motion.div
+            key="settings-rules"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={tabTransition}
+            className="space-y-8"
+          >
+            {/* Allowlist */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  Allowlist{' '}
+                  <span className="font-mono text-xs text-zinc-500 ml-1 tabular-nums">
+                    {allowlist.length}
+                  </span>
+                </h2>
+              </div>
+
+              <form onSubmit={handleAddAllowlistSubmit} className="flex flex-wrap sm:flex-nowrap gap-2 max-w-2xl">
                 <input
                   type="text"
-                  value={newHandle}
-                  onChange={(e) => setNewHandle(e.target.value)}
-                  placeholder="@channel or u/username"
-                  className="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs rounded bg-[#0C0E0D] border border-[#29302A] text-[#EEF2EC] placeholder:text-[#6B756A] focus:border-[#7E9A4E] focus:outline-none"
+                  value={newAllowHandle}
+                  onChange={(e) => setNewAllowHandle(e.target.value)}
+                  placeholder="@trustedchannel or u/username"
+                  className="flex-1 min-w-[160px] px-3 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
                 />
                 <select
-                  value={newPlatform}
-                  onChange={(e) => setNewPlatform(e.target.value as Platform)}
-                  aria-label="Platform"
-                  className="px-2.5 py-1.5 text-xs rounded bg-[#0C0E0D] border border-[#29302A] text-[#D5DDD3] focus:border-[#7E9A4E] focus:outline-none"
+                  value={newAllowPlatform}
+                  onChange={(e) =>
+                    setNewAllowPlatform(e.target.value as Platform | 'all')
+                  }
+                  aria-label="Allowlist platform scope"
+                  className="px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-200 focus:border-white/25 focus:outline-none"
                 >
+                  <option value="all">All platforms</option>
                   <option value="youtube">YouTube</option>
                   <option value="x">X</option>
                   <option value="reddit">Reddit</option>
                   <option value="tiktok">TikTok</option>
                 </select>
-                <button
+                <motion.button
                   type="submit"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#7E9A4E] text-[#0C0E0D] hover:bg-[#95B55E] transition-colors whitespace-nowrap"
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
-                </button>
+                  <span>Allow</span>
+                </motion.button>
               </form>
 
-              <div className="divide-y divide-[#202621] max-h-[420px] overflow-y-auto">
-                {filteredCreators.map((creator) => (
-                  <div
-                    key={creator.id}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#181C19] transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-[#EEF2EC] truncate">
-                        {creator.displayName}{' '}
-                        <span className="font-mono text-[#95B55E] ml-1">
-                          {creator.handle}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#838E82] mt-0.5 truncate">
-                        {creator.platforms.join(', ')} · {creator.category} ·{' '}
-                        <span className="capitalize">{creator.source}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveCreator(creator.id)}
-                      className="p-1.5 text-[#7E897D] hover:text-[#E36767] transition-colors shrink-0"
-                      aria-label={`Remove ${creator.handle}`}
-                      title="Remove rule"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-                {filteredCreators.length === 0 && (
-                  <div className="px-4 py-8 text-center text-xs text-[#838E82]">
-                    No blocked creators match your filter.
-                  </div>
-                )}
-              </div>
+              {allowlist.length === 0 ? (
+                <p className="text-xs text-zinc-500 py-2">
+                  No allowlisted channels yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.06] border-y border-white/[0.08] max-w-2xl max-h-[180px] overflow-y-auto">
+                  <AnimatePresence initial={false}>
+                    {allowlist.map((entry) => (
+                      <motion.div
+                        key={entry.id}
+                        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                        transition={{ duration: prefersReducedMotion ? 0.01 : 0.16, ease: TACTICAL_EASE }}
+                        className="overflow-hidden"
+                      >
+                        <div className="flex items-center justify-between gap-3 py-2.5 px-1 hover:bg-white/[0.02] transition-colors">
+                          <div className="min-w-0 text-xs truncate">
+                            <span className="font-medium text-zinc-100">{entry.displayName}</span>{' '}
+                            <span className="font-mono text-emerald-400 ml-1">{entry.handle}</span>
+                            <span className="text-zinc-500 ml-2">
+                              {entry.platforms.length === 0
+                                ? 'All'
+                                : entry.platforms.join(', ')}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveAllowlist(entry.id)}
+                            className="p-1 text-zinc-500 hover:text-rose-400 transition-colors shrink-0"
+                            aria-label={`Remove ${entry.handle} from allowlist`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                </div>
+              )}
             </section>
 
-            {/* Keywords Table */}
-            <section className="rounded-lg border border-[#262C27] bg-[#141715] overflow-hidden">
-              <div className="px-4 py-3.5 border-b border-[#242A25] flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#F1F5EF]">
-                  Rage-Bait & Harassment Keywords
-                </h2>
-                <span className="font-mono text-xs text-[#9AA499] tabular-nums">
-                  {filteredKeywords.length}
+            {/* Filter & Bulk Controls Bar */}
+            <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 tabular-nums">
+                <span>
+                  {filteredCreators.length} creators · {filteredKeywords.length} keywords
+                  {mutedCount > 0 ? ` · ${mutedCount} muted` : ''}
                 </span>
-              </div>
-
-              <form
-                onSubmit={handleAddKeywordSubmit}
-                className="p-3 bg-[#101311] border-b border-[#222823] flex flex-wrap sm:flex-nowrap gap-2"
-              >
-                <input
-                  type="text"
-                  value={newKeyword}
-                  onChange={(e) => setNewKeyword(e.target.value)}
-                  placeholder="Enter phrase to filter..."
-                  className="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs rounded bg-[#0C0E0D] border border-[#29302A] text-[#EEF2EC] placeholder:text-[#6B756A] focus:border-[#7E9A4E] focus:outline-none"
-                />
-                <select
-                  value={newWeight}
-                  onChange={(e) => setNewWeight(Number(e.target.value))}
-                  aria-label="Severity weight"
-                  className="px-2.5 py-1.5 text-xs rounded bg-[#0C0E0D] border border-[#29302A] text-[#D5DDD3] focus:border-[#7E9A4E] focus:outline-none"
-                >
-                  <option value={1}>Soft (1)</option>
-                  <option value={2}>Standard (2)</option>
-                  <option value={3}>Hard Block (3)</option>
-                </select>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#D99B26] text-[#0C0E0D] hover:bg-[#EAB348] transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
-                </button>
-              </form>
-
-              <div className="divide-y divide-[#202621] max-h-[420px] overflow-y-auto">
-                {filteredKeywords.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#181C19] transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-mono text-[#EEF2EC] truncate">
-                        "{rule.phrase}"
-                      </div>
-                      <div className="text-[11px] text-[#838E82] mt-0.5 truncate">
-                        Weight {rule.weight}
-                        {rule.weight === 3 ? ' (No exemption)' : ''} · {rule.category} ·{' '}
-                        <span className="capitalize">{rule.source}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveKeyword(rule.id)}
-                      className="p-1.5 text-[#7E897D] hover:text-[#E36767] transition-colors shrink-0"
-                      aria-label={`Remove keyword ${rule.phrase}`}
-                      title="Remove keyword"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-                {filteredKeywords.length === 0 && (
-                  <div className="px-4 py-8 text-center text-xs text-[#838E82]">
-                    No keyword rules match your filter.
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: SUBSCRIBABLE COMMUNITY BLOCKLISTS */}
-      {activeTab === 'subscriptions' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#F1F5EF]">
-                Subscribed Community Blocklists
-              </h2>
-              <button
-                type="button"
-                onClick={onRefreshSubscriptions}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#141715] border border-[#262C27] text-[#C5CEC3] hover:border-[#7E9A4E] hover:text-white transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Check for updates</span>
-              </button>
-            </div>
-
-            <div className="rounded-lg border border-[#262C27] bg-[#141715] divide-y divide-[#222823]">
-              {subscriptions.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="text-sm font-semibold text-[#F1F5EF]">{sub.name}</div>
-                    <p className="text-xs text-[#9DA89C] leading-relaxed">
-                      {sub.description}
-                    </p>
-                    <div className="text-[11px] font-mono text-[#7C877B] truncate">
-                      {sub.url}
-                    </div>
-                    <div className="text-[11px] text-[#8E998D] tabular-nums pt-0.5">
-                      {sub.creators.length} creators · {sub.keywords.length} keywords · Updated{' '}
-                      {sub.lastUpdated} · Format: {sub.format}
-                    </div>
-                  </div>
+                {mutedCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => onToggleSubscription(sub.id)}
-                    className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      sub.enabled
-                        ? 'bg-[#7E9A4E] text-[#0C0E0D] hover:bg-[#95B55E]'
-                        : 'bg-[#1F2520] border border-[#313B32] text-[#C5CEC3] hover:text-white'
-                    }`}
+                    onClick={onUnmuteAll}
+                    className="text-amber-400 hover:text-amber-300 font-medium transition-colors"
                   >
-                    {sub.enabled ? 'Subscribed' : 'Enable'}
+                    Unmute all
                   </button>
-                </div>
-              ))}
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={ruleCategoryFilter}
+                  onChange={(e) =>
+                    setRuleCategoryFilter(
+                      e.target.value as 'all' | 'muted' | FilterCategoryKey
+                    )
+                  }
+                  aria-label="Filter rules by category"
+                  className="px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-200 focus:border-white/25 focus:outline-none"
+                >
+                  <option value="all">All categories</option>
+                  <option value="muted">Muted ({mutedCount})</option>
+                  {FILTER_CATEGORY_META.map((cat) => (
+                    <option key={cat.key} value={cat.key}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={ruleFilter}
+                  onChange={(e) => setRuleFilter(e.target.value)}
+                  placeholder="Filter rules..."
+                  className="sm:w-52 px-3 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
+                />
+              </div>
             </div>
-          </div>
 
-          <section className="lg:col-span-5 rounded-lg border border-[#262C27] bg-[#141715] p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#F1F5EF]">
-              Import Community List via URL or Paste
-            </h2>
-            <p className="text-xs text-[#95A094] leading-relaxed">
-              Supports ChudBlock JSON, plain text (@handles and phrases), and uBlock Origin cosmetic lines. Auto-refreshes every 24 hours in the MV3 extension via chrome.alarms.
-            </p>
+            {/* Two-Column Hairline Lists: Creators & Keywords */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+              {/* Creators */}
+              <section className="space-y-3 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-zinc-100">
+                    Creators{' '}
+                    <span className="font-mono text-xs text-zinc-500 ml-1 tabular-nums">
+                      {filteredCreators.length}
+                    </span>
+                  </h2>
+                  {mutableMatchingCreatorIds.length > 0 && (
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => onBulkMuteCreators(mutableMatchingCreatorIds, true)}
+                        className="text-zinc-500 hover:text-amber-400 transition-colors"
+                      >
+                        Mute shown
+                      </button>
+                      <span className="text-zinc-700" aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => onBulkMuteCreators(mutableMatchingCreatorIds, false)}
+                        className="text-zinc-500 hover:text-emerald-400 transition-colors"
+                      >
+                        Unmute shown
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-            <form onSubmit={handleImportSubscription} className="space-y-3">
-              <div>
-                <label className="block text-xs text-[#9AA499] mb-1">List name</label>
+                <form onSubmit={handleAddCreatorSubmit} className="flex flex-wrap sm:flex-nowrap gap-2">
+                  <input
+                    type="text"
+                    value={newHandle}
+                    onChange={(e) => setNewHandle(e.target.value)}
+                    placeholder="@channel or u/user"
+                    className="flex-1 min-w-[130px] px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
+                  />
+                  <select
+                    value={newPlatform}
+                    onChange={(e) => setNewPlatform(e.target.value as Platform)}
+                    aria-label="Platform"
+                    className="px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-200 focus:border-white/25 focus:outline-none"
+                  >
+                    <option value="youtube">YouTube</option>
+                    <option value="x">X</option>
+                    <option value="reddit">Reddit</option>
+                    <option value="tiktok">TikTok</option>
+                  </select>
+                  <motion.button
+                    type="submit"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </motion.button>
+                </form>
+
+                <div className="divide-y divide-white/[0.06] border-y border-white/[0.08] max-h-[420px] overflow-y-auto">
+                  {filteredCreators.map((creator) => (
+                    <div
+                      key={creator.id}
+                      className={`flex items-center justify-between gap-3 py-2.5 px-1 hover:bg-white/[0.02] transition-[background-color,opacity] duration-150 ${
+                        creator.muted ? 'opacity-45' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-zinc-100 truncate">
+                          <span className={creator.muted ? 'line-through' : ''}>
+                            {creator.displayName}
+                          </span>{' '}
+                          <span className="font-mono text-zinc-400 ml-1">
+                            {creator.handle}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                          {creator.platforms.join(', ')} · {creator.category}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {creator.source !== 'subscription' && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleMuteCreator(creator.id)}
+                            className={`text-[11px] font-medium transition-colors ${
+                              creator.muted
+                                ? 'text-amber-400 hover:text-white'
+                                : 'text-zinc-500 hover:text-white'
+                            }`}
+                          >
+                            {creator.muted ? 'Muted' : 'Mute'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCreator(creator.id)}
+                          className="p-1 text-zinc-500 hover:text-rose-400 transition-colors"
+                          aria-label={`Remove ${creator.handle}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {filteredCreators.length === 0 && (
+                    <div className="py-8 text-center text-xs text-zinc-500">
+                      No matching creators.
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Keywords */}
+              <section className="space-y-3 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-zinc-100">
+                    Keywords{' '}
+                    <span className="font-mono text-xs text-zinc-500 ml-1 tabular-nums">
+                      {filteredKeywords.length}
+                    </span>
+                  </h2>
+                  {mutableMatchingKeywordIds.length > 0 && (
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => onBulkMuteKeywords(mutableMatchingKeywordIds, true)}
+                        className="text-zinc-500 hover:text-amber-400 transition-colors"
+                      >
+                        Mute shown
+                      </button>
+                      <span className="text-zinc-700" aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => onBulkMuteKeywords(mutableMatchingKeywordIds, false)}
+                        className="text-zinc-500 hover:text-emerald-400 transition-colors"
+                      >
+                        Unmute shown
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <form onSubmit={handleAddKeywordSubmit} className="flex flex-wrap sm:flex-nowrap gap-2">
+                  <input
+                    type="text"
+                    value={newKeyword}
+                    onChange={(e) => setNewKeyword(e.target.value)}
+                    placeholder="Phrase to filter..."
+                    className="flex-1 min-w-[130px] px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
+                  />
+                  <select
+                    value={newWeight}
+                    onChange={(e) => setNewWeight(Number(e.target.value))}
+                    aria-label="Severity weight"
+                    className="px-2.5 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-200 focus:border-white/25 focus:outline-none"
+                  >
+                    <option value={1}>Soft (1)</option>
+                    <option value={2}>Standard (2)</option>
+                    <option value={3}>Hard (3)</option>
+                  </select>
+                  <motion.button
+                    type="submit"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </motion.button>
+                </form>
+
+                <div className="divide-y divide-white/[0.06] border-y border-white/[0.08] max-h-[420px] overflow-y-auto">
+                  {filteredKeywords.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className={`flex items-center justify-between gap-3 py-2.5 px-1 hover:bg-white/[0.02] transition-[background-color,opacity] duration-150 ${
+                        rule.muted ? 'opacity-45' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className={`text-xs font-mono text-zinc-100 truncate ${
+                            rule.muted ? 'line-through' : ''
+                          }`}
+                        >
+                          "{rule.phrase}"
+                        </div>
+                        <div className="text-[11px] text-zinc-500 mt-0.5 truncate">
+                          Weight {rule.weight} · {rule.category}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {rule.source !== 'subscription' && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleMuteKeyword(rule.id)}
+                            className={`text-[11px] font-medium transition-colors ${
+                              rule.muted
+                                ? 'text-amber-400 hover:text-white'
+                                : 'text-zinc-500 hover:text-white'
+                            }`}
+                          >
+                            {rule.muted ? 'Muted' : 'Mute'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onRemoveKeyword(rule.id)}
+                          className="p-1 text-zinc-500 hover:text-rose-400 transition-colors"
+                          aria-label={`Remove keyword ${rule.phrase}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {filteredKeywords.length === 0 && (
+                    <div className="py-8 text-center text-xs text-zinc-500">
+                      No matching keywords.
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          </motion.div>
+        )}
+
+        {/* TAB 3: SUBSCRIPTIONS */}
+        {activeTab === 'subscriptions' && (
+          <motion.div
+            key="settings-subscriptions"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={tabTransition}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+          >
+            <div className="lg:col-span-7 space-y-3 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-zinc-100">Community Lists</h2>
+                <button
+                  type="button"
+                  onClick={onCheckLiveUpdates}
+                  disabled={checkingUpdates}
+                  className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                  />
+                  <span>{checkingUpdates ? 'Checking...' : 'Check updates'}</span>
+                </button>
+              </div>
+
+              <div className="divide-y divide-white/[0.06] border-y border-white/[0.08]">
+                {subscriptions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="py-4 flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-sm font-medium text-zinc-100">{sub.name}</div>
+                      <p className="text-xs text-zinc-400 leading-relaxed">
+                        {sub.description}
+                      </p>
+                      <div className="text-[11px] font-mono text-zinc-500 truncate tabular-nums">
+                        {sub.creators.length} creators · {sub.keywords.length} keywords · {sub.lastUpdated}
+                      </div>
+                    </div>
+                    <TactileSwitch
+                      checked={sub.enabled}
+                      onChange={() => onToggleSubscription(sub.id)}
+                      ariaLabel={`Toggle ${sub.name}`}
+                      size="md"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <section className="lg:col-span-5 space-y-3 min-w-0">
+              <h2 className="text-sm font-semibold text-zinc-100">Import List</h2>
+              <form onSubmit={handleImportSubscription} className="space-y-3">
                 <input
                   type="text"
                   value={subName}
                   onChange={(e) => setSubName(e.target.value)}
-                  placeholder="e.g. Clean Tech Feed Pack"
-                  className="w-full px-3 py-2 text-xs rounded-md bg-[#0C0E0D] border border-[#29302A] text-[#EEF2EC] focus:border-[#7E9A4E] focus:outline-none"
+                  placeholder="List name"
+                  className="w-full px-3 py-2 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
                 />
-              </div>
-              <div>
-                <label className="block text-xs text-[#9AA499] mb-1">
-                  Subscription URL (optional if pasting below)
-                </label>
                 <input
                   type="url"
                   value={subUrl}
                   onChange={(e) => setSubUrl(e.target.value)}
-                  placeholder="https://example.org/lists/chudblock.json"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-md bg-[#0C0E0D] border border-[#29302A] text-[#EEF2EC] focus:border-[#7E9A4E] focus:outline-none"
+                  placeholder="Subscription URL (optional)"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
                 />
-              </div>
-              <div>
-                <label className="block text-xs text-[#9AA499] mb-1">
-                  Or paste JSON, uBlock Origin filters, or plain text
-                </label>
                 <textarea
                   rows={5}
                   value={subRawText}
                   onChange={(e) => setSubRawText(e.target.value)}
-                  placeholder={'@outrage_channel\nu/spam_account\nculture war clickbait'}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-md bg-[#0C0E0D] border border-[#29302A] text-[#EEF2EC] placeholder:text-[#636D62] focus:border-[#7E9A4E] focus:outline-none resize-none"
+                  placeholder="Paste JSON, uBlock rules, or @handles..."
+                  className="w-full px-3 py-2 text-xs font-mono rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none resize-none transition-colors"
                 />
-              </div>
-              <button
-                type="submit"
-                disabled={subLoading}
-                className="w-full py-2 px-4 text-xs font-semibold rounded-md bg-[#7E9A4E] text-[#0C0E0D] hover:bg-[#95B55E] transition-colors disabled:opacity-60"
-              >
-                {subLoading ? 'Fetching list...' : 'Subscribe and merge rules'}
-              </button>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {/* TAB 3: UBLOCK ORIGIN & JSON EXPORTER */}
-      {activeTab === 'export' && (
-        <section className="rounded-lg border border-[#262C27] bg-[#141715] overflow-hidden">
-          <div className="p-4 border-b border-[#242A25] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 rounded-md bg-[#0C0E0D] border border-[#242A25] self-start">
-              {[
-                { id: 'ublock', label: 'uBlock Origin Filters' },
-                { id: 'json', label: 'ChudBlock JSON' },
-                { id: 'plaintext', label: 'Plain Text' },
-              ].map((fmt) => (
-                <button
-                  key={fmt.id}
-                  type="button"
-                  onClick={() =>
-                    setExportFormat(fmt.id as 'json' | 'ublock' | 'plaintext')
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                    exportFormat === fmt.id
-                      ? 'bg-[#252C26] text-[#F1F5EF]'
-                      : 'text-[#8E998D] hover:text-[#DDE3DB]'
-                  }`}
+                <motion.button
+                  type="submit"
+                  disabled={subLoading}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                  className="w-full py-2 px-4 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors disabled:opacity-60"
                 >
-                  {fmt.label}
-                </button>
-              ))}
+                  {subLoading ? 'Fetching...' : 'Subscribe'}
+                </motion.button>
+              </form>
+            </section>
+          </motion.div>
+        )}
+
+        {/* TAB 4: JSON BACKUP & RULE EXPORT */}
+        {activeTab === 'backup' && (
+          <motion.div
+            key="settings-backup"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={tabTransition}
+            className="space-y-10"
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <section className="lg:col-span-5 space-y-4 min-w-0">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-100">Profile Backup</h2>
+                  <p className="text-xs text-zinc-500 mt-1 tabular-nums">
+                    {creators.filter((c) => c.source !== 'subscription').length} creators ·{' '}
+                    {keywords.filter((k) => k.source !== 'subscription').length} keywords ·{' '}
+                    {allowlist.length} allowed
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <motion.button
+                    type="button"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                    onClick={handleDownloadProfileBackup}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-zinc-100 text-zinc-950 text-xs font-semibold hover:bg-white transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download JSON</span>
+                  </motion.button>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleRestoreFromFile}
+                    className="hidden"
+                  />
+                  <motion.button
+                    type="button"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-white/[0.12] text-zinc-200 text-xs font-medium hover:border-white/30 transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Restore file</span>
+                  </motion.button>
+                </div>
+              </section>
+
+              <section className="lg:col-span-7 space-y-3 min-w-0">
+                <h2 className="text-sm font-semibold text-zinc-100">Restore JSON</h2>
+                <form onSubmit={handleRestoreFromText} className="space-y-2.5">
+                  <textarea
+                    rows={4}
+                    value={restoreJsonText}
+                    onChange={(e) => {
+                      setRestoreJsonText(e.target.value);
+                      if (restoreError) setRestoreError(null);
+                    }}
+                    placeholder="Paste chudblock-backup/v1 JSON..."
+                    className="w-full px-3 py-2 text-xs font-mono rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none resize-none transition-colors"
+                  />
+
+                  {restoreError && (
+                    <div className="text-xs text-rose-400">{restoreError}</div>
+                  )}
+
+                  <motion.button
+                    type="submit"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-zinc-100 text-zinc-950 text-xs font-semibold hover:bg-white transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Restore</span>
+                  </motion.button>
+                </form>
+              </section>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyExport}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#1C211D] border border-[#2F3830] text-[#E6EAE4] hover:border-[#7E9A4E] transition-colors"
-              >
-                {copiedExport ? (
-                  <Check className="w-3.5 h-3.5 text-[#95B55E]" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>{copiedExport ? 'Copied' : 'Copy rules'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadExport}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-[#7E9A4E] text-[#0C0E0D] hover:bg-[#95B55E] transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download file</span>
-              </button>
-            </div>
-          </div>
+            {/* Filter Rule Exports */}
+            <section className="pt-6 border-t border-white/[0.08] space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <SegmentedControl
+                  layoutId="export-format-switch"
+                  ariaLabel="Rule export format"
+                  options={[
+                    { id: 'ublock', label: 'uBlock Origin' },
+                    { id: 'json', label: 'ChudBlock JSON' },
+                    { id: 'plaintext', label: 'Plain Text' },
+                  ]}
+                  value={exportFormat}
+                  onChange={setExportFormat}
+                  className="self-start"
+                />
 
-          <pre className="p-4 text-xs font-mono text-[#CFD8CE] bg-[#0C0E0D] overflow-x-auto max-h-[460px] leading-relaxed">
-            {exportOutput}
-          </pre>
-        </section>
-      )}
+                <div className="flex items-center gap-4 text-xs">
+                  <button
+                    type="button"
+                    onClick={handleCopyExport}
+                    className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-white transition-colors"
+                  >
+                    {copiedExport ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedExport ? 'Copied' : 'Copy'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadExport}
+                    className="inline-flex items-center gap-1.5 text-zinc-100 hover:text-white font-medium transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download</span>
+                  </button>
+                </div>
+              </div>
 
-      {/* TAB 4: EXTENSION PACKAGE & SOURCE BUNDLE */}
-      {activeTab === 'package' && (
-        <ExportPackageView
-          embedded
-          config={config}
-          creators={creators}
-          keywords={keywords}
-          subscriptions={subscriptions}
-          onNotify={onNotify}
-        />
-      )}
+              <pre className="p-4 text-xs font-mono text-zinc-300 bg-[#0D0D0F] border border-white/[0.08] rounded-lg overflow-x-auto max-h-[380px] leading-relaxed">
+                {exportOutput}
+              </pre>
+            </section>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

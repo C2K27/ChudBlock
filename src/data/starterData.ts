@@ -1,19 +1,59 @@
 import {
+  AllowlistedChannel,
   BlockedCreator,
   ChudBlockConfig,
   CommunitySubscription,
   FeedItem,
+  FilterCategoryKey,
   KeywordRule,
 } from '../types/chudblock';
-import thumbBroadcastDesk from '../assets/images/thumb_broadcast_desk_1797181686418.jpg';
-import thumbCinemaScreen from '../assets/images/thumb_cinema_screen_1797181687476.jpg';
-import thumbGamingScreen from '../assets/images/thumb_gaming_screen_1797181686814.jpg';
-import thumbHustleClip from '../assets/images/thumb_hustle_clip_1797181685990.jpg';
-import thumbPodcastStudio from '../assets/images/thumb_podcast_studio_1797181683118.jpg';
-import thumbStreamDesk from '../assets/images/thumb_stream_desk_1797181684432.jpg';
 
 export const BANNER_PATH = '/assets/aistudio/1797178041701_999044d7.jpg';
 export const ICON_PATH = '/assets/aistudio/1797178014592_bd7bc9c7.png';
+
+export const FILTER_CATEGORY_META: {
+  key: FilterCategoryKey;
+  label: string;
+  shortLabel: string;
+  description: string;
+  color: string;
+}[] = [
+  {
+    key: 'commentary',
+    label: 'Right-Wing Commentary',
+    shortLabel: 'Right-Wing',
+    description: 'Partisan outrage networks, culture-war commentators, and media pundits.',
+    color: '#60A5FA',
+  },
+  {
+    key: 'rageBait',
+    label: 'Anti-Woke Rage-Bait',
+    shortLabel: 'Rage-Bait',
+    description: 'Entertainment, film, and gaming outrage clickbait channels and phrases.',
+    color: '#F59E0B',
+  },
+  {
+    key: 'farRight',
+    label: 'Far-Right / Extremist',
+    shortLabel: 'Far-Right',
+    description: 'Extremist accounts, hate speech, and conspiratorial agitators.',
+    color: '#EF4444',
+  },
+  {
+    key: 'farLeft',
+    label: 'Far-Left / Extremist',
+    shortLabel: 'Far-Left',
+    description: 'Authoritarian commentators, tankie clip channels, and violent rhetoric.',
+    color: '#C084FC',
+  },
+  {
+    key: 'manosphere',
+    label: 'Manosphere / Grift',
+    shortLabel: 'Manosphere',
+    description: 'Red-pill hustle podcasts, alpha grindset clips, and toxic streamer drama.',
+    color: '#94A3B8',
+  },
+];
 
 export const DEFAULT_CONFIG: ChudBlockConfig = {
   enabled: true,
@@ -26,10 +66,26 @@ export const DEFAULT_CONFIG: ChudBlockConfig = {
   displayMode: 'collapsed',
   contextShieldEnabled: true,
   blockFarLeftExtremists: true,
+  categoryToggles: {
+    commentary: true,
+    rageBait: true,
+    farRight: true,
+    farLeft: true,
+    manosphere: true,
+  },
   showInlineButtons: true,
   filterComments: true,
   syncProfileEnabled: true,
+  soundEnabled: true,
+  liveUpdatesEnabled: true,
+  liveUpdateIntervalMinutes: 60,
+  notificationsEnabled: true,
+  notifyOnRuleUpdates: true,
+  notifyOnSubscriptionSync: true,
+  showToastNotifications: true,
 };
+
+export const STARTER_ALLOWLIST: AllowlistedChannel[] = [];
 
 export const CONTEXT_EXEMPTION_PHRASES: string[] = [
   'debunk',
@@ -1101,7 +1157,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@asmongoldtv',
     verified: true,
     title: 'This Is Actually Insane.. Gaming Journalists Are Having a Total Meltdown Over This',
-    thumbnailUrl: thumbStreamDesk,
+    sourceUrl: 'https://www.youtube.com/@asmongoldtv',
     mediaType: 'video',
     thumbnailCaption: 'REACTION STREAM · 24 MIN RANT',
     thumbnailTone: 'crimson',
@@ -1170,7 +1226,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@joerogan',
     verified: true,
     title: 'JRE Clips: "Pull That Up Jamie" - 3-Hour Unchecked Culture-War Rant',
-    thumbnailUrl: thumbPodcastStudio,
+    sourceUrl: 'https://www.youtube.com/@joerogan',
     mediaType: 'video',
     thumbnailCaption: 'STUDIO PODCAST · VIRAL CLIP',
     thumbnailTone: 'amber',
@@ -1211,7 +1267,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorName: 'Unfiltered Cinema Takes',
     authorHandle: '@unfilteredcinematakes',
     title: 'Why DEI Ruined Sci-Fi Movies Forever and Fans Are Furious',
-    thumbnailUrl: thumbCinemaScreen,
+    sourceUrl: 'https://www.youtube.com/results?search_query=unfiltered+cinema+takes',
     mediaType: 'video',
     thumbnailCaption: 'HOLLYWOOD PANIC · WOKE MOB DESTROYED IT',
     thumbnailTone: 'amber',
@@ -1243,7 +1299,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@secondthought',
     verified: true,
     title: 'Why Authoritarian Vanguard States Are Actually Based (And Why Liberals Get the Bullet)',
-    thumbnailUrl: thumbBroadcastDesk,
+    sourceUrl: 'https://www.youtube.com/@secondthought',
     mediaType: 'video',
     thumbnailCaption: 'TANKIE CLIP · AUTHORITARIAN APOLOGIA',
     thumbnailTone: 'crimson',
@@ -1262,7 +1318,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@jacksonhinklle',
     verified: true,
     title: 'CRITICAL SUPPORT FOR THE REGIME: Another authoritarian propaganda clip farm post pushing regime talking points for engagement.',
-    thumbnailUrl: thumbPodcastStudio,
+    sourceUrl: 'https://x.com/jacksonhinklle',
     mediaType: 'clip',
     thumbnailLabel: 'CLIP',
     duration: '1:52',
@@ -1277,7 +1333,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorName: 'Nick Fuentes',
     authorHandle: '@nickjfuentes',
     title: 'Thread: Another inflammatory extremist monologue designed to hijack replies and push rage engagement across your For You tab.',
-    thumbnailUrl: thumbBroadcastDesk,
+    sourceUrl: 'https://x.com/nickjfuentes',
     mediaType: 'clip',
     thumbnailLabel: 'CLIP',
     duration: '2:14',
@@ -1302,7 +1358,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@cobratate',
     verified: true,
     title: 'Beta males complain about bills while a high value man buys another course and screams at a webcam. Escape the matrix.',
-    thumbnailUrl: thumbHustleClip,
+    sourceUrl: 'https://x.com/cobratate',
     mediaType: 'video',
     thumbnailLabel: 'VIDEO',
     duration: '1:08',
@@ -1351,7 +1407,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@outrage_verified',
     verified: true,
     title: 'Unpopular opinion but women should stop pretending gaming was made for them. Drop a comment if you agree.',
-    thumbnailUrl: thumbGamingScreen,
+    sourceUrl: 'https://x.com/outrage_verified',
     mediaType: 'image',
     thumbnailLabel: 'IMAGE',
     thumbnailTone: 'crimson',
@@ -1369,7 +1425,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: 'u/asmongold',
     title: 'Asmongold reacts for 40 minutes to a 3-sentence rage-bait tweet about modern gaming',
     body: 'Clipped from today stream where chat spams the same culture-war talking points nonstop.',
-    thumbnailUrl: thumbStreamDesk,
+    sourceUrl: 'https://www.reddit.com/r/LivestreamFail',
     mediaType: 'clip',
     thumbnailLabel: 'CLIP',
     duration: '3:42',
@@ -1430,7 +1486,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: 'u/pixel_panic_real',
     title: 'New RPG trailer is pure woke agenda trash, watch the triggered snowflakes defend it',
     body: 'They changed the armor model from 2009 and added pronoun options. Instant skip.',
-    thumbnailUrl: thumbGamingScreen,
+    sourceUrl: 'https://www.reddit.com/r/gaming',
     mediaType: 'image',
     thumbnailLabel: 'IMAGE',
     thumbnailTone: 'amber',
@@ -1446,7 +1502,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: 'u/thedeprogram',
     title: 'Clip: Why gulags were justified and why every moderate voter deserves to get the wall',
     body: 'Re-uploaded podcast highlight from a tankie clip channel defending authoritarian crackdowns.',
-    thumbnailUrl: thumbBroadcastDesk,
+    sourceUrl: 'https://www.reddit.com/r/PoliticalVideo',
     mediaType: 'clip',
     thumbnailLabel: 'CLIP',
     duration: '4:15',
@@ -1463,7 +1519,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorName: 'Andrew Tate',
     authorHandle: '@cobratate',
     title: 'POV: You still listen to beta males instead of becoming a high value man #grindset #alpha #podcastclips',
-    thumbnailUrl: thumbHustleClip,
+    sourceUrl: 'https://www.tiktok.com/@cobratate',
     mediaType: 'short',
     thumbnailCaption: 'LOUD MICROPHONE CLIP · NIGHT DRIVE',
     thumbnailTone: 'crimson',
@@ -1488,7 +1544,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorName: 'Midwestern Marx',
     authorHandle: '@midwesternmarx',
     title: 'Critical support for the regime clip edit with loud phonk audio #tankie #extremism',
-    thumbnailUrl: thumbStreamDesk,
+    sourceUrl: 'https://www.tiktok.com/@midwesternmarx',
     mediaType: 'short',
     thumbnailCaption: 'REGIME APOLOGIST CLIP · SHORT',
     thumbnailTone: 'crimson',
@@ -1505,7 +1561,7 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     authorHandle: '@loganpaul',
     verified: true,
     title: 'Promoting the latest crypto energy-drink hustle clip while farming angry comments #podcast #hustle',
-    thumbnailUrl: thumbPodcastStudio,
+    sourceUrl: 'https://www.tiktok.com/@loganpaul',
     mediaType: 'short',
     thumbnailCaption: 'STUDIO PODCAST CLIP · HUSTLE',
     thumbnailTone: 'amber',

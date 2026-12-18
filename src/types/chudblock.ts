@@ -4,7 +4,28 @@ export type DisplayMode = 'collapsed' | 'remove' | 'blur';
 
 export type RuleSource = 'starter' | 'user' | 'subscription';
 
-export type AppView = 'dashboard' | 'settings';
+export type AppView = 'feed' | 'media' | 'activity' | 'settings';
+
+export type FilterCategoryKey =
+  | 'commentary'
+  | 'rageBait'
+  | 'farRight'
+  | 'farLeft'
+  | 'manosphere';
+
+export type LiveUpdateIntervalMinutes = 0 | 15 | 60 | 360 | 1440;
+
+export type NotificationKind = 'update' | 'subscription' | 'rule' | 'warning';
+
+export interface NotificationItem {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  detail: string;
+  timestamp: string;
+  read: boolean;
+  targetView?: AppView;
+}
 
 export interface ChudBlockConfig {
   enabled: boolean;
@@ -12,9 +33,17 @@ export interface ChudBlockConfig {
   displayMode: DisplayMode;
   contextShieldEnabled: boolean;
   blockFarLeftExtremists: boolean;
+  categoryToggles: Record<FilterCategoryKey, boolean>;
   showInlineButtons: boolean;
   filterComments: boolean;
   syncProfileEnabled: boolean;
+  soundEnabled: boolean;
+  liveUpdatesEnabled: boolean;
+  liveUpdateIntervalMinutes: LiveUpdateIntervalMinutes;
+  notificationsEnabled: boolean;
+  notifyOnRuleUpdates: boolean;
+  notifyOnSubscriptionSync: boolean;
+  showToastNotifications: boolean;
 }
 
 export interface BlockedCreator {
@@ -26,15 +55,26 @@ export interface BlockedCreator {
   source: RuleSource;
   subscriptionId?: string;
   addedAt: string;
+  muted?: boolean;
 }
 
 export interface KeywordRule {
   id: string;
   phrase: string;
-  weight: number; // 1 = soft rage-bait, 2 = strong outrage pattern, 3 = hard harassment/slur (never exempted)
+  weight: number;
   category: string;
   source: RuleSource;
   subscriptionId?: string;
+  muted?: boolean;
+}
+
+export interface AllowlistedChannel {
+  id: string;
+  handle: string;
+  displayName: string;
+  platforms: Platform[];
+  addedAt: string;
+  note?: string;
 }
 
 export interface CommunitySubscription {
@@ -69,6 +109,9 @@ export interface FeedItem {
   title: string;
   body?: string;
   thumbnailUrl?: string;
+  videoId?: string;
+  sourceUrl?: string;
+  custom?: boolean;
   mediaType?: 'video' | 'image' | 'clip' | 'short';
   thumbnailCaption?: string;
   thumbnailTone: 'olive' | 'amber' | 'crimson' | 'slate' | 'steel' | 'indigo';
@@ -82,9 +125,17 @@ export interface FeedItem {
 export interface MatchEvaluation {
   blocked: boolean;
   sparedByContext: boolean;
+  sparedByAllowlist?: boolean;
   reason: string;
-  matchType: 'creator' | 'keyword' | 'context-exempt' | 'clean' | 'paused';
+  matchType:
+    | 'creator'
+    | 'keyword'
+    | 'context-exempt'
+    | 'allowlisted'
+    | 'clean'
+    | 'paused';
   matchedCreator?: string;
+  matchedCategory?: FilterCategoryKey;
   matchedKeywords: string[];
   exemptionSignals: string[];
   rawScore: number;
@@ -107,4 +158,14 @@ export interface UndoToast {
   message: string;
   undoLabel?: string;
   onUndo?: () => void;
+}
+
+export interface ChudBlockBackupPayload {
+  schema: 'chudblock-backup/v1';
+  exportedAt: string;
+  config: ChudBlockConfig;
+  creators: BlockedCreator[];
+  keywords: KeywordRule[];
+  allowlist: AllowlistedChannel[];
+  subscriptions: CommunitySubscription[];
 }

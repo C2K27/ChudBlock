@@ -1,37 +1,40 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Eye,
-  EyeOff,
-  Lock,
-  Plus,
-  Shield,
-  ShieldAlert,
-  SlidersHorizontal,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ICON_PATH } from '../data/starterData';
-import { ChudBlockConfig, DisplayMode, Platform } from '../types/chudblock';
+import { BANNER_PATH, FILTER_CATEGORY_META } from '../data/starterData';
+import {
+  ChudBlockConfig,
+  DisplayMode,
+  FilterCategoryKey,
+  Platform,
+} from '../types/chudblock';
 import { playTactileToggleSound } from '../utils/tactileSound';
+import {
+  SegmentedControl,
+  TACTICAL_EASE,
+  TACTICAL_SPRING,
+  TactileSwitch,
+} from './MotionControls';
 
 interface ExtensionPopupProps {
   config: ChudBlockConfig;
   activePlatform: Platform;
   blockedOnPlatform: number;
-  sparedOnPlatform: number;
   totalRulesCount: number;
+  allowlistCount: number;
   onUpdateConfig: (patch: Partial<ChudBlockConfig>) => void;
   onTogglePlatform: (platform: Platform) => void;
+  onToggleCategory: (category: FilterCategoryKey) => void;
+  onApplyCategoryPreset: (preset: 'all' | 'extremists') => void;
   onQuickAdd: (value: string, platform: Platform) => void;
   onOpenBlocklists: () => void;
 }
 
-const PLATFORM_LABELS: { id: Platform; label: string }[] = [
-  { id: 'youtube', label: 'YouTube' },
-  { id: 'x', label: 'X' },
-  { id: 'reddit', label: 'Reddit' },
-  { id: 'tiktok', label: 'TikTok' },
+const PLATFORM_LABELS: { id: Platform; label: string; short: string }[] = [
+  { id: 'youtube', label: 'YouTube', short: 'YT' },
+  { id: 'x', label: 'X', short: 'X' },
+  { id: 'reddit', label: 'Reddit', short: 'Reddit' },
+  { id: 'tiktok', label: 'TikTok', short: 'TikTok' },
 ];
 
 const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
@@ -40,27 +43,26 @@ const DISPLAY_MODES: { id: DisplayMode; label: string }[] = [
   { id: 'blur', label: 'Blur' },
 ];
 
-const ROLL_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
-
 export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
   config,
   activePlatform,
   blockedOnPlatform,
-  sparedOnPlatform,
   totalRulesCount,
+  allowlistCount,
   onUpdateConfig,
   onTogglePlatform,
+  onToggleCategory,
+  onApplyCategoryPreset,
   onQuickAdd,
   onOpenBlocklists,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const [popupTab, setPopupTab] = useState<'controls' | 'categories'>('controls');
   const [quickInput, setQuickInput] = useState('');
-  const [soundEnabled, setSoundEnabled] = useState(true);
   const [switchPressed, setSwitchPressed] = useState(false);
   const [incrementBurst, setIncrementBurst] = useState<{ id: number; delta: number } | null>(
     null
   );
-  const [isHeaderHighlighted, setIsHeaderHighlighted] = useState(false);
 
   const prevPlatformRef = useRef<Platform>(activePlatform);
   const prevBlockedRef = useRef<number>(blockedOnPlatform);
@@ -75,25 +77,16 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
     if (sameTab && delta > 0) {
       const burstId = Date.now();
       setIncrementBurst({ id: burstId, delta });
-      setIsHeaderHighlighted(true);
-
-      const highlightTimer = setTimeout(() => {
-        setIsHeaderHighlighted(false);
-      }, 450);
       const burstTimer = setTimeout(() => {
         setIncrementBurst((curr) => (curr && curr.id === burstId ? null : curr));
-      }, 950);
-
-      return () => {
-        clearTimeout(highlightTimer);
-        clearTimeout(burstTimer);
-      };
+      }, 900);
+      return () => clearTimeout(burstTimer);
     }
   }, [activePlatform, blockedOnPlatform]);
 
   const handleTogglePower = () => {
     const nextEnabled = !config.enabled;
-    if (soundEnabled) {
+    if (config.soundEnabled) {
       playTactileToggleSound(nextEnabled);
     }
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -115,87 +108,44 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
   };
 
   const siteActive = config.enabled && config.platforms[activePlatform];
+  const enabledCategoryCount = Object.values(config.categoryToggles).filter(Boolean).length;
   const rollTransition = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.18, ease: ROLL_EASE };
+    : { duration: 0.17, ease: TACTICAL_EASE };
+  const tabPanelTransition = prefersReducedMotion
+    ? { duration: 0.01 }
+    : { duration: 0.15, ease: TACTICAL_EASE };
 
   return (
     <aside
       aria-label="ChudBlock extension popup"
-      className="w-full lg:w-[360px] shrink-0 lg:sticky lg:top-20 self-start rounded-lg border border-[#2A312B] bg-[#121513] overflow-hidden"
+      className="w-full lg:w-[360px] max-w-full min-w-0 shrink-0 lg:sticky lg:top-[84px] self-start rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden shadow-2xl shadow-black/40"
     >
-      {/* Popup Top Chrome with Full-Width Background Header, Service Worker Counter & Tactile Master Switch */}
-      <div className="relative overflow-hidden bg-[#171B18] border-b border-[#262C27]">
+      {/* Subtle Wide-Banner Header Fading Into Carbon Surface */}
+      <div className="relative overflow-hidden border-b border-white/[0.08]">
         <img
-          src={ICON_PATH}
+          src={BANNER_PATH}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-center"
+          className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-[center_35%] opacity-40"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0E0D]/80 via-[#0C0E0D]/74 to-[#0C0E0D]/88"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#09090B]/70 via-[#09090B]/65 to-[#111113]"
         />
-        <div className="relative z-10 flex items-center justify-between gap-2.5 px-4 py-3.5">
+        <div className="relative z-10 flex items-center justify-between gap-3 px-4 py-4">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-white leading-tight truncate">
+            <div className="font-display text-sm font-semibold text-white leading-tight truncate">
               ChudBlock
             </div>
-            <div className="text-[11px] text-[#C2CBC0] leading-tight mt-0.5 truncate">
+            <div className="text-[11px] text-zinc-300 leading-tight mt-0.5 truncate">
               {siteActive
-                ? `Filtering ${PLATFORM_LABELS.find((p) => p.id === activePlatform)?.label}`
-                : 'Filtering paused'}
+                ? PLATFORM_LABELS.find((p) => p.id === activePlatform)?.label
+                : 'Paused'}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-          {/* Header Block Counter synchronized with background service worker */}
-          <div
-            aria-live="polite"
-            title="Blocked on active tab (background service worker counter)"
-            className={`relative inline-flex items-center gap-1.5 px-2 py-1 rounded border font-mono text-xs tabular-nums transition-colors duration-200 ${
-              isHeaderHighlighted
-                ? 'bg-[#1D2618] border-[#7E9A4E] text-[#E8F1E1]'
-                : 'bg-[#101311] border-[#282F29] text-[#CFD8CE]'
-            }`}
-          >
-            <span className="text-[10px] text-[#848F83] uppercase tracking-wider">
-              Blk
-            </span>
-            <span className="relative inline-flex h-4 min-w-[1.25rem] justify-end overflow-hidden leading-4">
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span
-                  key={`${activePlatform}-${blockedOnPlatform}`}
-                  initial={prefersReducedMotion ? { opacity: 1 } : { y: 10, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { y: -10, opacity: 0 }}
-                  transition={rollTransition}
-                  className="font-semibold"
-                >
-                  {blockedOnPlatform}
-                </motion.span>
-              </AnimatePresence>
-            </span>
-
-            {/* Floating +N Increment Delta */}
-            <AnimatePresence>
-              {incrementBurst && !prefersReducedMotion && (
-                <motion.span
-                  key={incrementBurst.id}
-                  initial={{ y: 4, opacity: 0 }}
-                  animate={{ y: -13, opacity: 1 }}
-                  exit={{ y: -19, opacity: 0 }}
-                  transition={{ duration: 0.45, ease: ROLL_EASE }}
-                  className="pointer-events-none absolute -top-1 right-1 font-mono text-[11px] font-semibold text-[#95B55E]"
-                >
-                  +{incrementBurst.delta}
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Tactile Mechanical Master Power Switch */}
           <motion.button
             type="button"
             role="switch"
@@ -206,353 +156,311 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
             onPointerUp={() => setSwitchPressed(false)}
             onPointerLeave={() => setSwitchPressed(false)}
             whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-            transition={{ duration: 0.1 }}
-            className={`relative inline-flex items-center w-[74px] h-8 p-1 rounded-md border transition-colors duration-150 select-none shrink-0 ${
+            transition={{ duration: 0.09 }}
+            className={`relative inline-flex items-center w-[66px] h-7 p-0.5 rounded-full border transition-colors duration-150 select-none shrink-0 ${
               config.enabled
-                ? 'bg-[#212B19] border-[#667F3C]'
-                : 'bg-[#101311] border-[#2E352F]'
+                ? 'bg-emerald-500/20 border-emerald-500/45'
+                : 'bg-zinc-950/80 border-white/[0.12]'
             }`}
           >
-            {/* Track Labels */}
             <span
-              className={`absolute left-2 font-mono text-[10px] font-semibold transition-opacity duration-150 ${
-                config.enabled ? 'text-[#B9DC7D] opacity-100' : 'opacity-0'
+              className={`absolute left-2.5 font-mono text-[9px] font-semibold transition-opacity duration-150 ${
+                config.enabled ? 'text-emerald-300 opacity-100' : 'opacity-0'
               }`}
             >
               ON
             </span>
             <span
-              className={`absolute right-2 font-mono text-[10px] font-semibold transition-opacity duration-150 ${
-                !config.enabled ? 'text-[#8C968B] opacity-100' : 'opacity-0'
+              className={`absolute right-2 font-mono text-[9px] font-semibold transition-opacity duration-150 ${
+                !config.enabled ? 'text-zinc-500 opacity-100' : 'opacity-0'
               }`}
             >
               OFF
             </span>
 
-            {/* Sliding Tactile Thumb with Grip Lines */}
             <motion.span
               animate={{
                 x: config.enabled ? 36 : 0,
                 scaleX: switchPressed && !prefersReducedMotion ? 1.08 : 1,
               }}
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0.01 }
-                  : { type: 'spring', stiffness: 580, damping: 34, mass: 0.7 }
-              }
-              className={`relative z-10 flex items-center justify-center gap-[2px] w-7 h-6 rounded-[4px] border shadow-sm transition-colors duration-150 ${
-                config.enabled
-                  ? 'bg-[#86A453] border-[#A7C76F]'
-                  : 'bg-[#2A302B] border-[#3F4840]'
+              transition={prefersReducedMotion ? { duration: 0.01 } : TACTICAL_SPRING}
+              className={`relative z-10 w-5 h-5 rounded-full shadow-sm transition-colors duration-150 ${
+                config.enabled ? 'bg-emerald-400' : 'bg-zinc-500'
               }`}
-            >
-              <span
-                className={`w-[1.5px] h-2.5 rounded-full ${
-                  config.enabled ? 'bg-[#1D2715]/60' : 'bg-[#0C0E0D]/70'
-                }`}
-              />
-              <span
-                className={`w-[1.5px] h-2.5 rounded-full ${
-                  config.enabled ? 'bg-[#1D2715]/60' : 'bg-[#0C0E0D]/70'
-                }`}
-              />
-            </motion.span>
+            />
           </motion.button>
-          </div>
         </div>
       </div>
 
-      {/* Live Tab Counters */}
-      <div className="grid grid-cols-3 divide-x divide-[#242A25] border-b border-[#262C27] bg-[#101311]">
-        <div className="px-3.5 py-3">
-          <div className="relative h-6 overflow-hidden font-mono tabular-nums text-lg font-semibold text-[#EEF2EC] leading-6">
+      {/* Minimal 2-Metric Hairline Strip */}
+      <div className="grid grid-cols-2 divide-x divide-white/[0.06] border-b border-white/[0.08] bg-[#0D0D0F]">
+        <div className="relative px-4 py-2.5 flex items-baseline justify-between gap-2">
+          <span className="text-[11px] text-zinc-500">Hidden</span>
+          <div className="relative flex items-baseline gap-1.5">
+            <AnimatePresence>
+              {incrementBurst && !prefersReducedMotion && (
+                <motion.span
+                  key={incrementBurst.id}
+                  initial={{ y: 4, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -6, opacity: 0 }}
+                  transition={{ duration: 0.32, ease: TACTICAL_EASE }}
+                  className="font-mono text-[11px] font-semibold text-emerald-400"
+                >
+                  +{incrementBurst.delta}
+                </motion.span>
+              )}
+            </AnimatePresence>
+            <div className="relative h-5 overflow-hidden font-mono tabular-nums text-sm font-semibold text-zinc-100 leading-5">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={`stat-${activePlatform}-${blockedOnPlatform}`}
+                  initial={prefersReducedMotion ? { opacity: 1 } : { y: 10, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { y: -10, opacity: 0 }}
+                  transition={rollTransition}
+                  className="inline-block"
+                >
+                  {blockedOnPlatform}
+                </motion.span>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-4 py-2.5 flex items-baseline justify-between gap-2">
+          <span className="text-[11px] text-zinc-500">Rules</span>
+          <div className="relative h-5 overflow-hidden font-mono tabular-nums text-sm font-semibold text-zinc-100 leading-5">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
-                key={`stat-${activePlatform}-${blockedOnPlatform}`}
-                initial={prefersReducedMotion ? { opacity: 1 } : { y: 12, opacity: 0 }}
+                key={`rules-${totalRulesCount}`}
+                initial={prefersReducedMotion ? { opacity: 1 } : { y: 10, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { y: -12, opacity: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { y: -10, opacity: 0 }}
                 transition={rollTransition}
                 className="inline-block"
               >
-                {blockedOnPlatform}
+                {totalRulesCount}
               </motion.span>
             </AnimatePresence>
           </div>
-          <div className="text-[11px] text-[#8E998D] mt-0.5">Hidden here</div>
-        </div>
-        <div className="px-3.5 py-3">
-          <div className="font-mono tabular-nums text-lg font-semibold text-[#EEF2EC]">
-            {sparedOnPlatform}
-          </div>
-          <div className="text-[11px] text-[#8E998D] mt-0.5">Context spared</div>
-        </div>
-        <div className="px-3.5 py-3">
-          <div className="font-mono tabular-nums text-lg font-semibold text-[#EEF2EC]">
-            {totalRulesCount}
-          </div>
-          <div className="text-[11px] text-[#8E998D] mt-0.5">Active rules</div>
         </div>
       </div>
 
-      <div className="p-4 space-y-4">
-        {/* Replacement Mode */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-[#C5CEC3]">Feed replacement</span>
-            <span className="text-[11px] text-[#859084]">
-              {config.displayMode === 'collapsed'
-                ? 'Bar + Peek'
-                : config.displayMode === 'remove'
-                  ? 'Seamless hide'
-                  : 'Blur + Reveal'}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-[#0C0E0D] border border-[#242A25]">
-            {DISPLAY_MODES.map((mode) => {
-              const active = config.displayMode === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => onUpdateConfig({ displayMode: mode.id })}
-                  className={`py-1.5 px-2 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#232A24] text-[#F1F5EF] border border-[#3A453B]'
-                      : 'text-[#8E998D] hover:text-[#D5DDD3] border border-transparent'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Platform Switches */}
-        <div>
-          <div className="text-xs font-medium text-[#C5CEC3] mb-2">Enabled platforms</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {PLATFORM_LABELS.map((plat) => {
-              const isEnabled = config.platforms[plat.id];
-              const isCurrent = plat.id === activePlatform;
-              return (
-                <button
-                  key={plat.id}
-                  type="button"
-                  onClick={() => onTogglePlatform(plat.id)}
-                  className={`flex items-center justify-between px-2.5 py-2 rounded-md border text-xs transition-colors ${
-                    isEnabled
-                      ? 'bg-[#181D19] border-[#313B32] text-[#E6EAE4]'
-                      : 'bg-[#0F1210] border-[#212622] text-[#6F796E]'
-                  }`}
-                >
-                  <span className="truncate font-medium">
-                    {plat.label}
-                    {isCurrent ? ' (Tab)' : ''}
-                  </span>
-                  <span
-                    className={`font-mono text-[11px] ml-2 shrink-0 ${
-                      isEnabled ? 'text-[#95B55E]' : 'text-[#6A7369]'
-                    }`}
-                  >
-                    {isEnabled ? 'On' : 'Off'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Protection Toggles */}
-        <div className="space-y-2 pt-1 border-t border-[#222823]">
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateConfig({ contextShieldEnabled: !config.contextShieldEnabled })
-            }
-            className="w-full flex items-center justify-between py-1.5 text-left group"
-          >
-            <div className="flex items-start gap-2.5 pr-3">
-              <Shield className="w-4 h-4 text-[#95B55E] mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-medium text-[#E4E9E2] group-hover:text-white">
-                  Context Shield
-                </div>
-                <div className="text-[11px] text-[#889387]">
-                  Spare news, research, and critique
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono text-xs shrink-0 ${
-                config.contextShieldEnabled ? 'text-[#95B55E]' : 'text-[#737D72]'
-              }`}
-            >
-              {config.contextShieldEnabled ? 'On' : 'Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateConfig({ blockFarLeftExtremists: !config.blockFarLeftExtremists })
-            }
-            className="w-full flex items-center justify-between py-1.5 text-left group"
-          >
-            <div className="flex items-start gap-2.5 pr-3">
-              <ShieldAlert
-                className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  config.blockFarLeftExtremists ? 'text-[#C2859C]' : 'text-[#6F796E]'
-                }`}
-              />
-              <div>
-                <div className="text-xs font-medium text-[#E4E9E2] group-hover:text-white">
-                  Far-Left Extremists
-                </div>
-                <div className="text-[11px] text-[#889387]">
-                  Block tankie clips & violent rhetoric
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono text-xs shrink-0 ${
-                config.blockFarLeftExtremists ? 'text-[#95B55E]' : 'text-[#737D72]'
-              }`}
-            >
-              {config.blockFarLeftExtremists ? 'On' : 'Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onUpdateConfig({ showInlineButtons: !config.showInlineButtons })}
-            className="w-full flex items-center justify-between py-1.5 text-left group"
-          >
-            <div className="flex items-start gap-2.5 pr-3">
-              {config.showInlineButtons ? (
-                <Eye className="w-4 h-4 text-[#D99B26] mt-0.5 shrink-0" />
-              ) : (
-                <EyeOff className="w-4 h-4 text-[#6F796E] mt-0.5 shrink-0" />
-              )}
-              <div>
-                <div className="text-xs font-medium text-[#E4E9E2] group-hover:text-white">
-                  Inline Block Buttons
-                </div>
-                <div className="text-[11px] text-[#889387]">
-                  Show quick button on cards and replies
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono text-xs shrink-0 ${
-                config.showInlineButtons ? 'text-[#95B55E]' : 'text-[#737D72]'
-              }`}
-            >
-              {config.showInlineButtons ? 'On' : 'Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onUpdateConfig({ filterComments: !config.filterComments })}
-            className="w-full flex items-center justify-between py-1.5 text-left group"
-          >
-            <div className="flex items-start gap-2.5 pr-3">
-              <SlidersHorizontal className="w-4 h-4 text-[#9BA69A] mt-0.5 shrink-0" />
-              <div>
-                <div className="text-xs font-medium text-[#E4E9E2] group-hover:text-white">
-                  Filter Comment Threads
-                </div>
-                <div className="text-[11px] text-[#889387]">
-                  Collapse toxic replies inside posts
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono text-xs shrink-0 ${
-                config.filterComments ? 'text-[#95B55E]' : 'text-[#737D72]'
-              }`}
-            >
-              {config.filterComments ? 'On' : 'Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSoundEnabled((prev) => !prev)}
-            className="w-full flex items-center justify-between py-1.5 text-left group"
-          >
-            <div className="flex items-start gap-2.5 pr-3">
-              {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#9BA69A] mt-0.5 shrink-0" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-[#6F796E] mt-0.5 shrink-0" />
-              )}
-              <div>
-                <div className="text-xs font-medium text-[#E4E9E2] group-hover:text-white">
-                  Switch Click Sound
-                </div>
-                <div className="text-[11px] text-[#889387]">
-                  Tactile audio click on power toggle
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono text-xs shrink-0 ${
-                soundEnabled ? 'text-[#95B55E]' : 'text-[#737D72]'
-              }`}
-            >
-              {soundEnabled ? 'On' : 'Off'}
-            </span>
-          </button>
-        </div>
-
-        {/* Quick Block Input */}
-        <form onSubmit={handleSubmit} className="pt-2 border-t border-[#222823] space-y-2">
-          <label htmlFor="popup-quick-add" className="block text-xs font-medium text-[#C5CEC3]">
-            Quick block creator or keyword
-          </label>
-          <div className="flex gap-1.5">
-            <input
-              id="popup-quick-add"
-              type="text"
-              value={quickInput}
-              onChange={(e) => setQuickInput(e.target.value)}
-              placeholder="@handle, u/user, or phrase"
-              className="flex-1 min-w-0 px-2.5 py-2 text-xs rounded-md bg-[#0C0E0D] border border-[#2B322C] text-[#EEF2EC] placeholder:text-[#687267] focus:border-[#7E9A4E] focus:outline-none"
-            />
+      {/* Gliding Popup Tabs: Controls | Categories */}
+      <div
+        role="tablist"
+        aria-label="Popup views"
+        className="grid grid-cols-2 border-b border-white/[0.08]"
+      >
+        {(
+          [
+            { id: 'controls', label: 'Controls' },
+            { id: 'categories', label: `Categories ${enabledCategoryCount}/5` },
+          ] as const
+        ).map((tab) => {
+          const active = popupTab === tab.id;
+          return (
             <button
-              type="submit"
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold rounded-md bg-[#D99B26] text-[#0C0E0D] hover:bg-[#EAB348] transition-colors whitespace-nowrap shrink-0"
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setPopupTab(tab.id)}
+              className={`relative py-2.5 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                active ? 'text-white' : 'text-zinc-500 hover:text-zinc-200'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add</span>
+              {tab.label}
+              {active && (
+                <motion.span
+                  layoutId="popup-tab-indicator"
+                  transition={prefersReducedMotion ? { duration: 0.01 } : TACTICAL_SPRING}
+                  className="absolute bottom-0 inset-x-0 h-[1.5px] bg-white"
+                />
+              )}
             </button>
-          </div>
-        </form>
+          );
+        })}
+      </div>
 
-        {/* Manage Lists & Quiet Support Action */}
-        <div className="pt-2 border-t border-[#222823] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#879286]">
-            <Lock className="w-3.5 h-3.5 text-[#7E9A4E] shrink-0" />
-            <span>100% local</span>
-          </div>
-          <div className="flex items-center gap-3 text-xs">
+      <div className="p-4 space-y-4">
+        <AnimatePresence mode="wait" initial={false}>
+          {popupTab === 'controls' ? (
+            <motion.div
+              key="popup-controls"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -5 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -5 }}
+              transition={tabPanelTransition}
+              className="space-y-4"
+            >
+              {/* Feed Replacement */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-zinc-400">Replacement</div>
+                <SegmentedControl
+                  layoutId="popup-display-mode"
+                  ariaLabel="Feed replacement mode"
+                  options={DISPLAY_MODES}
+                  value={config.displayMode}
+                  onChange={(mode) => onUpdateConfig({ displayMode: mode })}
+                  fullWidth
+                />
+              </div>
+
+              {/* Single-Row Site Switches */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-zinc-400">Sites</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {PLATFORM_LABELS.map((plat) => {
+                    const isEnabled = config.platforms[plat.id];
+                    const isCurrent = plat.id === activePlatform;
+                    return (
+                      <motion.button
+                        key={plat.id}
+                        type="button"
+                        whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                        transition={{ duration: 0.08 }}
+                        onClick={() => onTogglePlatform(plat.id)}
+                        title={`${plat.label} (${isEnabled ? 'On' : 'Off'})`}
+                        className={`flex flex-col items-center justify-center py-2 px-1 rounded-md border text-xs transition-colors ${
+                          isEnabled
+                            ? isCurrent
+                              ? 'bg-[#1A1A1E] border-white/[0.2] text-white'
+                              : 'bg-[#141417] border-white/[0.08] text-zinc-200 hover:border-white/[0.16]'
+                            : 'bg-[#0C0C0E] border-white/[0.05] text-zinc-500 hover:border-white/[0.12]'
+                        }`}
+                      >
+                        <span className="font-medium leading-tight">{plat.short}</span>
+                        <span
+                          className={`font-mono text-[10px] mt-0.5 ${
+                            isEnabled ? 'text-emerald-400' : 'text-zinc-600'
+                          }`}
+                        >
+                          {isEnabled ? 'On' : 'Off'}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quick Block Input */}
+              <form onSubmit={handleSubmit} className="space-y-1.5">
+                <label
+                  htmlFor="popup-quick-add"
+                  className="block text-[11px] font-medium text-zinc-400"
+                >
+                  Quick block
+                </label>
+                <div className="flex gap-1.5 min-w-0">
+                  <input
+                    id="popup-quick-add"
+                    type="text"
+                    value={quickInput}
+                    onChange={(e) => setQuickInput(e.target.value)}
+                    placeholder="@handle, u/user, or phrase"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-md bg-[#09090B] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/30 focus:outline-none transition-colors"
+                  />
+                  <motion.button
+                    type="submit"
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                    transition={{ duration: 0.08 }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </motion.button>
+                </div>
+              </form>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="popup-categories"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 5 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 5 }}
+              transition={tabPanelTransition}
+              className="space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+                <span>Starter categories</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onApplyCategoryPreset('all')}
+                    className="text-zinc-200 hover:text-white font-medium transition-colors"
+                  >
+                    All on
+                  </button>
+                  <span className="text-zinc-700" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => onApplyCategoryPreset('extremists')}
+                    className="text-zinc-400 hover:text-white font-medium transition-colors"
+                  >
+                    Extremists only
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-white/[0.06]">
+                {FILTER_CATEGORY_META.map((cat) => {
+                  const isOn = config.categoryToggles[cat.key] !== false;
+                  return (
+                    <div
+                      key={cat.key}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-[2px] shrink-0 transition-opacity"
+                          style={{
+                            backgroundColor: cat.color,
+                            opacity: isOn ? 1 : 0.3,
+                          }}
+                        />
+                        <span
+                          className={`text-xs font-medium truncate transition-colors ${
+                            isOn ? 'text-zinc-100' : 'text-zinc-500'
+                          }`}
+                        >
+                          {cat.label}
+                        </span>
+                      </div>
+                      <TactileSwitch
+                        checked={isOn}
+                        onChange={() => onToggleCategory(cat.key)}
+                        ariaLabel={`Toggle ${cat.label}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Minimal Footer */}
+        <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-zinc-500 truncate tabular-nums">
+            Local only{allowlistCount > 0 ? ` · ${allowlistCount} allowed` : ''}
+          </span>
+          <div className="flex items-center gap-2.5 shrink-0">
             <a
               href="https://buymeacoffee.com/zhmurki"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#8E998D] hover:text-[#EAB348] transition-colors whitespace-nowrap"
+              className="text-zinc-400 hover:text-amber-400 transition-colors whitespace-nowrap"
               title="Support ChudBlock on Buy Me a Coffee"
             >
               Donate
             </a>
-            <span className="text-[#363E37]" aria-hidden="true">·</span>
+            <span className="text-zinc-700" aria-hidden="true">·</span>
             <button
               type="button"
               onClick={onOpenBlocklists}
-              className="font-medium text-[#95B55E] hover:text-[#B5D67C] transition-colors whitespace-nowrap"
+              className="font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap"
             >
               Settings
             </button>

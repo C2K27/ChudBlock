@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Area,
   AreaChart,
@@ -10,6 +12,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { FilterCategoryKey, Platform } from '../types/chudblock';
+import { SegmentedControl, TACTICAL_EASE } from './MotionControls';
 
 export interface LiveCategoryCounts {
   commentary: number;
@@ -19,15 +23,26 @@ export interface LiveCategoryCounts {
   manosphere: number;
 }
 
+export interface PlatformActivitySummary {
+  platform: Platform;
+  label: string;
+  domain: string;
+  enabled: boolean;
+  blocked: number;
+  spared: number;
+}
+
 interface FilteredBreakdownChartProps {
   liveTodayCounts: LiveCategoryCounts;
   extensionEnabled: boolean;
-  farLeftEnabled: boolean;
+  categoryToggles: Record<FilterCategoryKey, boolean>;
+  platformSummary: PlatformActivitySummary[];
+  onOpenPlatform: (platform: Platform) => void;
 }
 
 type TimeRange = '7d' | '30d';
 type ChartStyle = 'bar' | 'area';
-type CategoryKey = 'commentary' | 'rageBait' | 'farRight' | 'farLeft' | 'manosphere';
+type CategoryKey = FilterCategoryKey;
 
 interface CategorySeriesMeta {
   key: CategoryKey;
@@ -36,11 +51,11 @@ interface CategorySeriesMeta {
 }
 
 const CATEGORIES: CategorySeriesMeta[] = [
-  { key: 'commentary', label: 'Right-Wing Commentary', color: '#7E9A4E' },
-  { key: 'rageBait', label: 'Anti-Woke Rage-Bait', color: '#D99B26' },
-  { key: 'farRight', label: 'Far-Right / Extremist', color: '#C95252' },
-  { key: 'farLeft', label: 'Far-Left / Extremist', color: '#A3677E' },
-  { key: 'manosphere', label: 'Manosphere / Grift', color: '#6E8594' },
+  { key: 'commentary', label: 'Right-Wing Commentary', color: '#60A5FA' },
+  { key: 'rageBait', label: 'Anti-Woke Rage-Bait', color: '#F59E0B' },
+  { key: 'farRight', label: 'Far-Right', color: '#EF4444' },
+  { key: 'farLeft', label: 'Far-Left', color: '#C084FC' },
+  { key: 'manosphere', label: 'Manosphere', color: '#94A3B8' },
 ];
 
 interface DailyRecord {
@@ -53,7 +68,6 @@ interface DailyRecord {
   total: number;
 }
 
-// Deterministic local history representing browser storage.local daily counters
 const BASE_30D_SERIES: Omit<DailyRecord, 'date' | 'total'>[] = [
   { commentary: 18, rageBait: 14, farRight: 6, farLeft: 5, manosphere: 9 },
   { commentary: 22, rageBait: 19, farRight: 8, farLeft: 7, manosphere: 7 },
@@ -86,9 +100,10 @@ const BASE_30D_SERIES: Omit<DailyRecord, 'date' | 'total'>[] = [
   { commentary: 28, rageBait: 23, farRight: 11, farLeft: 9, manosphere: 13 },
 ];
 
-function formatShortDate(daysAgo: number): string {
+function formatRelativeDate(daysAgo: number): string {
   if (daysAgo === 0) return 'Today';
-  const d = new Date(2026, 11, 13 - daysAgo);
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -112,10 +127,10 @@ const CustomChartTooltip: React.FC<CustomTooltipProps> = ({
   const total = payload.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
 
   return (
-    <div className="rounded border border-[#323B33] bg-[#121513] px-3 py-2.5 text-xs min-w-[200px]">
-      <div className="flex items-center justify-between gap-4 pb-1.5 mb-1.5 border-b border-[#242A25]">
-        <span className="font-semibold text-[#F1F5EF]">{label}</span>
-        <span className="font-mono tabular-nums text-[#E6EAE4]">{total} total</span>
+    <div className="rounded-lg border border-white/[0.1] bg-[#141417] px-3 py-2 text-xs min-w-[180px] shadow-xl">
+      <div className="flex items-center justify-between gap-4 pb-1.5 mb-1.5 border-b border-white/[0.08]">
+        <span className="font-semibold text-white">{label}</span>
+        <span className="font-mono tabular-nums text-zinc-300">{total}</span>
       </div>
       <div className="space-y-1">
         {payload.map((entry) => (
@@ -123,14 +138,14 @@ const CustomChartTooltip: React.FC<CustomTooltipProps> = ({
             key={entry.dataKey}
             className="flex items-center justify-between gap-4 text-[11px]"
           >
-            <span className="flex items-center gap-2 text-[#B8C2B6]">
+            <span className="flex items-center gap-2 text-zinc-400">
               <span
                 className="w-2 h-2 rounded-[2px] shrink-0"
                 style={{ backgroundColor: entry.color }}
               />
               <span>{entry.name}</span>
             </span>
-            <span className="font-mono tabular-nums text-[#EEF2EC]">
+            <span className="font-mono tabular-nums text-zinc-100">
               {entry.value}
             </span>
           </div>
@@ -143,8 +158,11 @@ const CustomChartTooltip: React.FC<CustomTooltipProps> = ({
 export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
   liveTodayCounts,
   extensionEnabled,
-  farLeftEnabled,
+  categoryToggles,
+  platformSummary,
+  onOpenPlatform,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [range, setRange] = useState<TimeRange>('7d');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('bar');
   const [visibleCategories, setVisibleCategories] = useState<Record<CategoryKey, boolean>>({
@@ -159,20 +177,33 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
     const past = BASE_30D_SERIES.map((row, idx) => {
       const daysAgo = BASE_30D_SERIES.length - idx;
       return {
-        date: formatShortDate(daysAgo),
+        date: formatRelativeDate(daysAgo),
         ...row,
         total:
           row.commentary + row.rageBait + row.farRight + row.farLeft + row.manosphere,
       };
     });
 
-    // Today's bucket combines baseline local browser activity + live dashboard counts
-    const todayCommentary = extensionEnabled ? 14 + liveTodayCounts.commentary : 0;
-    const todayRageBait = extensionEnabled ? 11 + liveTodayCounts.rageBait : 0;
-    const todayFarRight = extensionEnabled ? 5 + liveTodayCounts.farRight : 0;
+    const todayCommentary =
+      extensionEnabled && categoryToggles.commentary !== false
+        ? 14 + liveTodayCounts.commentary
+        : 0;
+    const todayRageBait =
+      extensionEnabled && categoryToggles.rageBait !== false
+        ? 11 + liveTodayCounts.rageBait
+        : 0;
+    const todayFarRight =
+      extensionEnabled && categoryToggles.farRight !== false
+        ? 5 + liveTodayCounts.farRight
+        : 0;
     const todayFarLeft =
-      extensionEnabled && farLeftEnabled ? 4 + liveTodayCounts.farLeft : 0;
-    const todayManosphere = extensionEnabled ? 6 + liveTodayCounts.manosphere : 0;
+      extensionEnabled && categoryToggles.farLeft !== false
+        ? 4 + liveTodayCounts.farLeft
+        : 0;
+    const todayManosphere =
+      extensionEnabled && categoryToggles.manosphere !== false
+        ? 6 + liveTodayCounts.manosphere
+        : 0;
 
     return [
       ...past,
@@ -191,7 +222,7 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
           todayManosphere,
       },
     ];
-  }, [liveTodayCounts, extensionEnabled, farLeftEnabled]);
+  }, [liveTodayCounts, extensionEnabled, categoryToggles]);
 
   const displayedData = useMemo(
     () => (range === '7d' ? fullData.slice(-7) : fullData),
@@ -231,7 +262,8 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
       (visibleCategories.manosphere ? todayRow?.manosphere || 0 : 0);
 
     const topEntry = CATEGORIES.reduce<{ label: string; count: number }>(
-      (best, cat) => (totals[cat.key] > best.count ? { label: cat.label, count: totals[cat.key] } : best),
+      (best, cat) =>
+        totals[cat.key] > best.count ? { label: cat.label, count: totals[cat.key] } : best,
       { label: 'None', count: 0 }
     );
 
@@ -242,7 +274,7 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
     setVisibleCategories((prev) => {
       const enabledCount = Object.values(prev).filter(Boolean).length;
       if (prev[key] && enabledCount === 1) {
-        return prev; // Keep at least one category visible
+        return prev;
       }
       return { ...prev, [key]: !prev[key] };
     });
@@ -251,216 +283,235 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
   const activeSeries = CATEGORIES.filter((c) => visibleCategories[c.key]);
 
   return (
-    <section
-      aria-label="Local filtered items breakdown over time"
-      className="rounded-lg border border-[#262C27] bg-[#141715] overflow-hidden"
-    >
-      {/* Header Row */}
-      <div className="px-5 py-4 border-b border-[#242A25] flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="space-y-8 w-full max-w-full min-w-0">
+      {/* Header & Controls */}
+      <div className="pb-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-[#F1F5EF]">
-            Filtered Items Over Time by Category
-          </h2>
-          <p className="text-xs text-[#8D988C] mt-0.5">
-            Stored strictly in local browser extension storage · Today updates live as you block or toggle filters
+          <h1 className="font-display text-xl font-semibold text-white tracking-tight">
+            Activity
+          </h1>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Local filtering counts · updates live
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {/* Range Switch */}
-          <div className="inline-flex items-center p-0.5 rounded bg-[#0C0E0D] border border-[#242A25]">
-            {(
-              [
-                { id: '7d', label: '7 Days' },
-                { id: '30d', label: '30 Days' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setRange(opt.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  range === opt.id
-                    ? 'bg-[#232A24] text-[#F1F5EF]'
-                    : 'text-[#8E998D] hover:text-[#DDE3DB]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <SegmentedControl
+            layoutId="activity-range-switch"
+            ariaLabel="Activity date range"
+            options={[
+              { id: '7d', label: '7d' },
+              { id: '30d', label: '30d' },
+            ]}
+            value={range}
+            onChange={setRange}
+          />
 
-          {/* Chart Type Switch */}
-          <div className="inline-flex items-center p-0.5 rounded bg-[#0C0E0D] border border-[#242A25]">
-            {(
-              [
-                { id: 'bar', label: 'Stacked Bar' },
-                { id: 'area', label: 'Stacked Area' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setChartStyle(opt.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                  chartStyle === opt.id
-                    ? 'bg-[#232A24] text-[#F1F5EF]'
-                    : 'text-[#8E998D] hover:text-[#DDE3DB]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            layoutId="activity-style-switch"
+            ariaLabel="Activity chart style"
+            options={[
+              { id: 'bar', label: 'Bar' },
+              { id: 'area', label: 'Area' },
+            ]}
+            value={chartStyle}
+            onChange={setChartStyle}
+          />
         </div>
       </div>
 
-      {/* Monochrome Tabular Summary Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#222823] border-b border-[#242A25] bg-[#101311]">
-        <div className="px-5 py-3">
-          <div className="text-[11px] text-[#8E998D]">
-            Total filtered ({range === '7d' ? '7d' : '30d'})
-          </div>
-          <div className="font-mono tabular-nums text-lg font-semibold text-[#EEF2EC] mt-0.5">
-            {summary.grandTotal.toLocaleString()}
-          </div>
-        </div>
-        <div className="px-5 py-3">
-          <div className="text-[11px] text-[#8E998D]">Daily average</div>
-          <div className="font-mono tabular-nums text-lg font-semibold text-[#EEF2EC] mt-0.5">
-            {summary.avgPerDay.toLocaleString()}
-          </div>
-        </div>
-        <div className="px-5 py-3">
-          <div className="text-[11px] text-[#8E998D]">Filtered today (live)</div>
-          <div className="font-mono tabular-nums text-lg font-semibold text-[#EEF2EC] mt-0.5">
-            {summary.todayVisibleTotal.toLocaleString()}
-          </div>
-        </div>
-        <div className="px-5 py-3">
-          <div className="text-[11px] text-[#8E998D]">Largest category</div>
-          <div className="text-sm font-semibold text-[#EEF2EC] mt-1 truncate">
-            {summary.topEntry.label}
-          </div>
-        </div>
-      </div>
-
-      {/* Interactive Category Legend Filters */}
-      <div className="px-5 pt-4 flex flex-wrap items-center gap-4 text-xs">
-        {CATEGORIES.map((cat) => {
-          const isOn = visibleCategories[cat.key];
-          return (
-            <button
-              key={cat.key}
-              type="button"
-              onClick={() => toggleCategory(cat.key)}
-              aria-pressed={isOn}
-              className={`inline-flex items-center gap-2 transition-opacity ${
-                isOn ? 'opacity-100 text-[#D8E0D7]' : 'opacity-40 text-[#8E998D]'
-              }`}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-[2px] shrink-0"
-                style={{ backgroundColor: cat.color }}
-              />
-              <span>{cat.label}</span>
-              <span className="font-mono tabular-nums text-[11px] text-[#8E998D]">
-                {summary.totals[cat.key]}
+      {/* Hairline Per-Platform Strip */}
+      <section
+        aria-label="Live platform filtering summary"
+        className="grid grid-cols-2 lg:grid-cols-4 border-b border-white/[0.08] pb-6 gap-x-6 gap-y-4"
+      >
+        {platformSummary.map((plat, index) => (
+          <motion.button
+            key={plat.platform}
+            type="button"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.01 : 0.16,
+              delay: prefersReducedMotion ? 0 : index * 0.02,
+              ease: TACTICAL_EASE,
+            }}
+            onClick={() => onOpenPlatform(plat.platform)}
+            className="text-left group py-1 transition-colors min-w-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-zinc-200 group-hover:text-white transition-colors">
+                {plat.label}
               </span>
-            </button>
-          );
-        })}
-      </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono">
+                <span className={plat.enabled && extensionEnabled ? 'text-emerald-400' : 'text-zinc-600'}>
+                  {plat.enabled && extensionEnabled ? 'On' : 'Off'}
+                </span>
+                <ArrowUpRight className="w-3 h-3 text-zinc-600 group-hover:text-zinc-200 transition-colors" />
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-3 text-xs text-zinc-500 tabular-nums">
+              <span>
+                <strong className="font-mono text-zinc-200">{plat.blocked}</strong> blocked
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="font-mono text-emerald-400">{plat.spared}</strong> spared
+              </span>
+            </div>
+          </motion.button>
+        ))}
+      </section>
 
-      {/* Recharts Canvas */}
-      <div className="px-3 sm:px-5 pt-4 pb-5 h-[290px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          {chartStyle === 'bar' ? (
-            <BarChart
-              data={displayedData}
-              margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
-              barCategoryGap={range === '7d' ? '26%' : '18%'}
-            >
-              <CartesianGrid
-                stroke="#202621"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="date"
-                stroke="#6E786D"
-                tick={{ fill: '#8E998D', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={{ stroke: '#262C27' }}
-                minTickGap={range === '30d' ? 18 : 4}
-              />
-              <YAxis
-                stroke="#6E786D"
-                tick={{ fill: '#8E998D', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip
-                cursor={{ fill: 'rgba(126, 154, 78, 0.08)' }}
-                content={<CustomChartTooltip />}
-              />
-              {activeSeries.map((series, idx) => (
-                <Bar
-                  key={series.key}
-                  dataKey={series.key}
-                  name={series.label}
-                  stackId="filtered"
-                  fill={series.color}
-                  radius={
-                    idx === activeSeries.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0]
-                  }
-                  isAnimationActive={false}
+      {/* Open Tabular Summary + Chart */}
+      <section aria-label="Filtered items over time" className="space-y-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+          <div>
+            <div className="text-[11px] text-zinc-500">Filtered ({range})</div>
+            <div className="font-mono tabular-nums text-xl font-semibold text-white mt-0.5">
+              {summary.grandTotal.toLocaleString()}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-zinc-500">Daily average</div>
+            <div className="font-mono tabular-nums text-xl font-semibold text-white mt-0.5">
+              {summary.avgPerDay.toLocaleString()}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-zinc-500">Today</div>
+            <div className="font-mono tabular-nums text-xl font-semibold text-white mt-0.5">
+              {summary.todayVisibleTotal.toLocaleString()}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] text-zinc-500">Top category</div>
+            <div className="text-sm font-semibold text-zinc-100 mt-1.5 truncate">
+              {summary.topEntry.label}
+            </div>
+          </div>
+        </div>
+
+        {/* Category Legend Filters */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          {CATEGORIES.map((cat) => {
+            const isOn = visibleCategories[cat.key];
+            const filterActive = categoryToggles[cat.key] !== false;
+            return (
+              <motion.button
+                key={cat.key}
+                type="button"
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                transition={{ duration: 0.08 }}
+                onClick={() => toggleCategory(cat.key)}
+                aria-pressed={isOn}
+                className={`inline-flex items-center gap-2 transition-opacity ${
+                  isOn ? 'opacity-100 text-zinc-200' : 'opacity-35 text-zinc-500'
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-[2px] shrink-0"
+                  style={{ backgroundColor: cat.color }}
                 />
-              ))}
-            </BarChart>
-          ) : (
-            <AreaChart
-              data={displayedData}
-              margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
-            >
-              <CartesianGrid
-                stroke="#202621"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="date"
-                stroke="#6E786D"
-                tick={{ fill: '#8E998D', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={{ stroke: '#262C27' }}
-                minTickGap={range === '30d' ? 18 : 4}
-              />
-              <YAxis
-                stroke="#6E786D"
-                tick={{ fill: '#8E998D', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip content={<CustomChartTooltip />} />
-              {activeSeries.map((series) => (
-                <Area
-                  key={series.key}
-                  type="monotone"
-                  dataKey={series.key}
-                  name={series.label}
-                  stackId="filtered"
-                  stroke={series.color}
-                  strokeWidth={1.5}
-                  fill={series.color}
-                  fillOpacity={0.28}
-                  isAnimationActive={false}
+                <span>
+                  {cat.label}
+                  {!filterActive ? ' (off)' : ''}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-zinc-500">
+                  {summary.totals[cat.key]}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {/* Recharts Canvas */}
+        <div className="h-[320px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            {chartStyle === 'bar' ? (
+              <BarChart
+                data={displayedData}
+                margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+                barCategoryGap={range === '7d' ? '28%' : '20%'}
+              >
+                <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  stroke="#52525B"
+                  tick={{ fill: '#71717A', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tickLine={false}
+                  axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                  minTickGap={range === '30d' ? 18 : 4}
                 />
-              ))}
-            </AreaChart>
-          )}
-        </ResponsiveContainer>
-      </div>
-    </section>
+                <YAxis
+                  stroke="#52525B"
+                  tick={{ fill: '#71717A', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  content={<CustomChartTooltip />}
+                />
+                {activeSeries.map((series, idx) => (
+                  <Bar
+                    key={series.key}
+                    dataKey={series.key}
+                    name={series.label}
+                    stackId="filtered"
+                    fill={series.color}
+                    radius={
+                      idx === activeSeries.length - 1 ? [3, 3, 0, 0] : [0, 0, 0, 0]
+                    }
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={220}
+                    animationEasing="ease-out"
+                  />
+                ))}
+              </BarChart>
+            ) : (
+              <AreaChart
+                data={displayedData}
+                margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  stroke="#52525B"
+                  tick={{ fill: '#71717A', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tickLine={false}
+                  axisLine={{ stroke: 'rgba(255,255,255,0.08)' }}
+                  minTickGap={range === '30d' ? 18 : 4}
+                />
+                <YAxis
+                  stroke="#52525B"
+                  tick={{ fill: '#71717A', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <Tooltip content={<CustomChartTooltip />} />
+                {activeSeries.map((series) => (
+                  <Area
+                    key={series.key}
+                    type="monotone"
+                    dataKey={series.key}
+                    name={series.label}
+                    stackId="filtered"
+                    stroke={series.color}
+                    strokeWidth={1.5}
+                    fill={series.color}
+                    fillOpacity={0.2}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationDuration={220}
+                    animationEasing="ease-out"
+                  />
+                ))}
+              </AreaChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+      </section>
+    </div>
   );
 };

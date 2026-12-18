@@ -2,24 +2,18 @@
 
 # ChudBlock
 
-A lightweight, privacy-first Manifest V3 browser extension that filters far-right and far-left extremists, toxic creators, hate speech, and rage-bait across YouTube, X, Reddit, and TikTok locally in your browser.
+A lightweight, local-first content filter control center for YouTube, X, Reddit, and TikTok. Filters extremists, toxic creators, hate speech, and rage-bait strictly in your browser.
 
 ## Features
-- **Ready on Install**: Built-in starter blocklist covering right-wing commentary, anti-woke rage-bait, far-right extremists, far-left extremists, tankie clip channels, and violent rhetoric, with an independent toggle for far-left extremist rules.
-- **Dashboard & Blocked Media Thumbnails**: Review blocked videos, images, clips, and shorts with dimmed thumbnails, separate Far-Right and Far-Left breakdown tracking, and one-click inspect or unblock.
-- **One-Click Blocking**: Compact block buttons on cards and comments plus a right-click context menu option.
-- **Context Shield**: Local keyword matching that spares journalism, research, and critique.
-- **Settings, Subscriptions & Export**: Manage rules, subscribe to community blocklist URLs, export to JSON, plain text, or uBlock Origin, and package the Manifest V3 `.zip` from Settings.
-- **Clean Feed Replacement**: Smoothly collapses blocked items into a subtle bar with one-click Peek, or switches to full removal or blur.
-- **Cross-Browser Sync**: Works across Chrome, Edge, Brave, Firefox, and Firefox for Android via browser profile sync.
-
-## Install (Unpacked)
-1. Open **Settings**, click **Download MV3 Zip**, and unzip the archive.
-2. **Chrome / Edge / Brave**: Open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
-3. **Firefox**: Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `manifest.json`.
+- **Independent Category Toggles**: Separate controls for Right-Wing Commentary, Anti-Woke Rage-Bait, Far-Right, Far-Left, and Manosphere categories.
+- **Live URL Testing**: Paste any YouTube, X, Reddit, or TikTok link in Feed or Media to inspect real content thumbnails, play embedded YouTube videos, and test your active rules.
+- **Allowlist & Rule Muting**: Protect trusted channels with one-click Allow actions and mute individual or filtered rules without deleting them.
+- **Four-Tab Workspace**: Switch cleanly between Feed, Media, Activity, and Settings alongside the compact extension popup controller.
+- **Context Shield**: Local keyword matching that spares journalism, research, documentaries, and critique.
+- **JSON Backup & Subscriptions**: Save and restore full JSON profile backups, subscribe to community blocklists, and export uBlock Origin or plain-text filters.
 
 ## Privacy
-All page scanning and text matching run strictly on your device. Browsing history and watch habits are never sent to external servers.
+All filtering and settings run strictly on your device in local browser storage.
 
 ## Support
 Free and open source: [buymeacoffee.com/zhmurki](https://buymeacoffee.com/zhmurki)

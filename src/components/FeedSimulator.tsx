@@ -1,28 +1,41 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
   Ban,
   CheckCircle2,
   Copy,
   Eye,
   EyeOff,
+  Film,
+  Image as ImageIcon,
+  Link2,
   MessageSquare,
+  Play,
   RotateCcw,
   Search,
   ShieldCheck,
+  Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { evaluateContent } from '../engine/matcher';
 import {
+  AllowlistedChannel,
   BlockedCreator,
   ChudBlockConfig,
   ContextMenuState,
+  DisplayMode,
   FeedComment,
   FeedItem,
   KeywordRule,
   MatchEvaluation,
   Platform,
 } from '../types/chudblock';
+import { buildFeedItemFromUrl } from '../utils/urlMetadata';
+import { SegmentedControl, TACTICAL_EASE } from './MotionControls';
+
+type FeedStatusFilter = 'all' | 'blocked' | 'spared' | 'visible';
 
 interface FeedSimulatorProps {
   activePlatform: Platform;
@@ -31,27 +44,29 @@ interface FeedSimulatorProps {
   config: ChudBlockConfig;
   creators: BlockedCreator[];
   keywords: KeywordRule[];
+  allowlist: AllowlistedChannel[];
+  onAddCustomItem: (item: FeedItem) => void;
+  onRemoveCustomItem: (id: string) => void;
   onBlockCreator: (handle: string, displayName: string, platform: Platform) => void;
   onUnblockCreator: (handle: string) => void;
+  onAllowChannel: (handle: string, displayName: string, platform: Platform) => void;
   onAddKeyword: (phrase: string) => void;
-  onResetDefaults: () => void;
+  onSetDisplayMode: (mode: DisplayMode) => void;
   onNotify: (message: string) => void;
 }
 
-const PLATFORMS: { id: Platform; label: string; domain: string }[] = [
-  { id: 'youtube', label: 'YouTube', domain: 'youtube.com' },
-  { id: 'x', label: 'X', domain: 'x.com' },
-  { id: 'reddit', label: 'Reddit', domain: 'reddit.com' },
-  { id: 'tiktok', label: 'TikTok', domain: 'tiktok.com' },
+const PLATFORMS: { id: Platform; label: string }[] = [
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'x', label: 'X' },
+  { id: 'reddit', label: 'Reddit' },
+  { id: 'tiktok', label: 'TikTok' },
 ];
 
-const TONE_BG: Record<FeedItem['thumbnailTone'], string> = {
-  crimson: 'bg-[#0F1210] border-[#2C2424]',
-  amber: 'bg-[#0F1210] border-[#2E2A1F]',
-  olive: 'bg-[#0F1210] border-[#273024]',
-  steel: 'bg-[#0F1210] border-[#252C2E]',
-  slate: 'bg-[#0F1210] border-[#262B27]',
-  indigo: 'bg-[#0F1210] border-[#262830]',
+const PLATFORM_NAMES: Record<Platform, string> = {
+  youtube: 'YouTube',
+  x: 'X',
+  reddit: 'Reddit',
+  tiktok: 'TikTok',
 };
 
 const COLLAPSE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -71,20 +86,30 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
   config,
   creators,
   keywords,
+  allowlist,
+  onAddCustomItem,
+  onRemoveCustomItem,
   onBlockCreator,
   onUnblockCreator,
+  onAllowChannel,
   onAddKeyword,
-  onResetDefaults,
+  onSetDisplayMode,
   onNotify,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const heightTransition = prefersReducedMotion
     ? { duration: 0.01 }
-    : { duration: 0.24, ease: COLLAPSE_EASE };
+    : { duration: 0.22, ease: COLLAPSE_EASE };
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FeedStatusFilter>('all');
   const [peekedIds, setPeekedIds] = useState<Record<string, boolean>>({});
+  const [playingIds, setPlayingIds] = useState<Record<string, boolean>>({});
   const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const [urlBarOpen, setUrlBarOpen] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({
     'yt-2': true,
     'rd-asmon': true,
@@ -99,7 +124,27 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
     targetType: 'post',
   });
 
-  const platformItems = useMemo(() => {
+  useEffect(() => {
+    if (!contextMenu.visible) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setContextMenu((prev) => ({ ...prev, visible: false }));
+      }
+    };
+    const handleDismiss = () => {
+      setContextMenu((prev) => ({ ...prev, visible: false }));
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleDismiss, true);
+    window.addEventListener('resize', handleDismiss);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleDismiss, true);
+      window.removeEventListener('resize', handleDismiss);
+    };
+  }, [contextMenu.visible]);
+
+  const evaluatedPlatformItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return feedItems
       .filter((item) => item.platform === activePlatform)
@@ -123,11 +168,45 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
           },
           config,
           creators,
-          keywords
+          keywords,
+          allowlist
         );
         return { item, evaluation: evalResult };
       });
-  }, [feedItems, activePlatform, searchQuery, config, creators, keywords]);
+  }, [feedItems, activePlatform, searchQuery, config, creators, keywords, allowlist]);
+
+  const statusCounts = useMemo(() => {
+    let blocked = 0;
+    let spared = 0;
+    let visible = 0;
+    for (const { evaluation } of evaluatedPlatformItems) {
+      if (evaluation.blocked) {
+        blocked += 1;
+      } else {
+        visible += 1;
+        if (evaluation.sparedByContext || evaluation.sparedByAllowlist) {
+          spared += 1;
+        }
+      }
+    }
+    return {
+      all: evaluatedPlatformItems.length,
+      blocked,
+      spared,
+      visible,
+    };
+  }, [evaluatedPlatformItems]);
+
+  const platformItems = useMemo(() => {
+    return evaluatedPlatformItems.filter(({ evaluation }) => {
+      if (statusFilter === 'blocked') return evaluation.blocked;
+      if (statusFilter === 'spared') {
+        return !evaluation.blocked && Boolean(evaluation.sparedByContext || evaluation.sparedByAllowlist);
+      }
+      if (statusFilter === 'visible') return !evaluation.blocked;
+      return true;
+    });
+  }, [evaluatedPlatformItems, statusFilter]);
 
   const removedCount = useMemo(
     () =>
@@ -137,12 +216,50 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
     [config.displayMode, platformItems]
   );
 
+  const visibleRenderedCount = useMemo(
+    () =>
+      platformItems.filter(
+        (entry) => !(entry.evaluation.blocked && config.displayMode === 'remove')
+      ).length,
+    [platformItems, config.displayMode]
+  );
+
+  const hasLocalViewFilters =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'all' ||
+    Object.values(peekedIds).some(Boolean);
+
   const togglePeek = (id: string) => {
-    setPeekedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    setPeekedIds((prev) => {
+      const next = !prev[id];
+      if (!next) {
+        setPlayingIds((p) => ({ ...p, [id]: false }));
+      }
+      return { ...prev, [id]: next };
+    });
   };
 
   const toggleComments = (id: string) => {
     setExpandedComments((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleTestUrlSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (urlBusy) return;
+    setUrlBusy(true);
+    setUrlError(null);
+    try {
+      const result = await buildFeedItemFromUrl(urlInput);
+      if (result.ok) {
+        onAddCustomItem(result.item);
+        setUrlInput('');
+        setUrlBarOpen(false);
+      } else {
+        setUrlError(result.error);
+      }
+    } finally {
+      setUrlBusy(false);
+    }
   };
 
   const handleOpenContextMenu = (
@@ -155,7 +272,7 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
   ) => {
     e.preventDefault();
     const clampedX = Math.min(e.clientX, window.innerWidth - 260);
-    const clampedY = Math.min(e.clientY, window.innerHeight - 170);
+    const clampedY = Math.min(e.clientY, window.innerHeight - 200);
     setContextMenu({
       visible: true,
       x: Math.max(12, clampedX),
@@ -185,7 +302,8 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
           },
           config,
           creators,
-          keywords
+          keywords,
+          allowlist
         )
       : {
           blocked: false,
@@ -212,7 +330,7 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={heightTransition}
-            className="overflow-hidden"
+            className="overflow-hidden w-full min-w-0"
           >
             <div
               onContextMenu={(e) =>
@@ -225,9 +343,8 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                   'comment'
                 )
               }
-              className="relative rounded bg-[#101311] border border-[#222823] overflow-hidden"
+              className="relative py-2.5 pl-3 border-l border-white/[0.08] min-w-0"
             >
-              {/* Persistent Collapsed Bar for Blocked Comments */}
               <AnimatePresence initial={false}>
                 {isCollapsedMode && (
                   <motion.div
@@ -237,32 +354,39 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                     transition={heightTransition}
                     className="overflow-hidden"
                   >
-                    <div
-                      className={`flex items-center justify-between gap-3 px-3 py-2 text-xs transition-colors ${
-                        isPeeked
-                          ? 'bg-[#1D1B14] border-b border-[#3B331E] text-[#EAB348]'
-                          : 'text-[#8D978C]'
-                      }`}
-                    >
-                      <span className="truncate">
-                        {isPeeked ? 'Peeking hidden comment' : 'Comment hidden'} ·{' '}
-                        {commentEval.reason}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 min-w-0">
+                      <span className="truncate min-w-0 flex-1">
+                        {isPeeked ? 'Peeking reply' : 'Hidden reply'} · {commentEval.reason}
                       </span>
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center gap-3 shrink-0">
                         <button
                           type="button"
                           onClick={() => togglePeek(comment.id)}
-                          className="text-[#E6EAE4] hover:text-white font-medium"
+                          className="text-zinc-300 hover:text-white font-medium transition-colors"
                         >
                           {isPeeked ? 'Hide' : 'Peek'}
                         </button>
-                        {commentEval.matchedCreator && (
+                        {commentEval.matchedCreator ? (
                           <button
                             type="button"
                             onClick={() => onUnblockCreator(commentEval.matchedCreator!)}
-                            className="text-[#95B55E] hover:text-[#B4D67B] font-medium"
+                            className="text-emerald-400 hover:text-emerald-300 font-medium transition-colors"
                           >
                             Unblock
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAllowChannel(
+                                comment.authorHandle,
+                                comment.authorName,
+                                platform
+                              )
+                            }
+                            className="text-emerald-400 hover:text-emerald-300 font-medium transition-colors"
+                          >
+                            Allow
                           </button>
                         )}
                       </div>
@@ -271,7 +395,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                 )}
               </AnimatePresence>
 
-              {/* Smoothly Expanding / Collapsing Comment Body */}
               <AnimatePresence initial={false}>
                 {showBody && (
                   <motion.div
@@ -281,10 +404,14 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                     transition={heightTransition}
                     className="overflow-hidden"
                   >
-                    <div className={`px-3 py-2.5 ${isBlurred ? 'blur-sm select-none opacity-65' : ''}`}>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-xs text-[#9AA499] truncate">
-                          <span className="font-medium text-[#DDE3DB]">
+                    <div
+                      className={`${isCollapsedMode ? 'mt-1.5' : ''} ${
+                        isBlurred ? 'blur-sm select-none opacity-60' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="text-xs text-zinc-500 truncate min-w-0">
+                          <span className="font-medium text-zinc-200">
                             {comment.authorName}
                           </span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
@@ -303,15 +430,14 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                                 platform
                               )
                             }
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-[#A4AEA3] border border-[#2A312B] hover:border-[#D44B4B] hover:text-[#F09A9A] transition-colors shrink-0"
+                            className="text-[11px] font-medium text-zinc-500 hover:text-rose-400 transition-colors shrink-0"
                             title={`Block ${comment.authorHandle}`}
                           >
-                            <Ban className="w-3 h-3" />
-                            <span>Block</span>
+                            Block
                           </button>
                         )}
                       </div>
-                      <p className="text-xs text-[#C7D0C5] mt-1 leading-relaxed">
+                      <p className="text-xs text-zinc-300 mt-1 leading-relaxed break-words">
                         {comment.body}
                       </p>
                     </div>
@@ -320,13 +446,13 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
               </AnimatePresence>
 
               {isBlurred && (
-                <div className="absolute inset-0 flex items-center justify-center bg-[#0C0E0D]/55 rounded">
+                <div className="absolute inset-0 flex items-center justify-center bg-[#09090B]/60">
                   <button
                     type="button"
                     onClick={() => togglePeek(comment.id)}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded bg-[#181C19] border border-[#343E35] text-[#E6EAE4] hover:border-[#95B55E]"
+                    className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-[#18181B] border border-white/[0.12] text-zinc-100 hover:border-white/30 transition-colors"
                   >
-                    Reveal comment
+                    Reveal reply
                   </button>
                 </div>
               )}
@@ -337,534 +463,694 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
     );
   };
 
-  return (
-    <div className="flex-1 min-w-0 space-y-4" onClick={closeContextMenu}>
-      {/* Platform Switcher & Feed Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#242A25]">
-        <div
-          role="tablist"
-          aria-label="Social platforms"
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#141715] border border-[#262C27] self-start"
-        >
-          {PLATFORMS.map((p) => {
-            const isSelected = activePlatform === p.id;
-            return (
-              <button
-                key={p.id}
-                role="tab"
-                type="button"
-                aria-selected={isSelected}
-                onClick={() => onSelectPlatform(p.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  isSelected
-                    ? 'bg-[#252C26] text-[#F2F5F0] border border-[#3B463C]'
-                    : 'text-[#8F9A8E] hover:text-[#DDE3DB] border border-transparent'
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
+  const renderMediaIcon = (mediaType?: FeedItem['mediaType']) => {
+    if (mediaType === 'image') return <ImageIcon className="w-4 h-4 text-zinc-500" />;
+    if (mediaType === 'clip' || mediaType === 'short') {
+      return <Film className="w-4 h-4 text-zinc-500" />;
+    }
+    return <Play className="w-4 h-4 text-zinc-500" />;
+  };
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-52">
-            <Search className="w-3.5 h-3.5 text-[#747F73] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+  return (
+    <div className="flex-1 w-full max-w-full min-w-0 space-y-4" onClick={closeContextMenu}>
+      {/* Streamlined Top Bar: Platforms + Search + Test Link */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full max-w-full min-w-0">
+        <SegmentedControl
+          layoutId="feed-platform-tab"
+          ariaLabel="Social platforms"
+          size="md"
+          options={PLATFORMS}
+          value={activePlatform}
+          onChange={onSelectPlatform}
+          className="self-start max-w-full"
+        />
+
+        <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+          <div className="relative flex-1 sm:w-48 min-w-0">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search feed..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[#141715] border border-[#262C27] text-[#E6EAE4] placeholder:text-[#6D776C] focus:border-[#7E9A4E] focus:outline-none"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[#111113] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none transition-colors"
             />
           </div>
-          <button
+
+          <motion.button
             type="button"
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
             onClick={() => {
-              setPeekedIds({});
-              setSearchQuery('');
-              onResetDefaults();
+              setUrlBarOpen((prev) => !prev);
+              setUrlError(null);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#141715] border border-[#262C27] text-[#B7C1B5] hover:text-[#F2F5F0] hover:border-[#3A443B] transition-colors whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              urlBarOpen
+                ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                : 'bg-[#111113] border-white/[0.08] text-zinc-300 hover:text-white hover:border-white/20'
+            }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
-          </button>
+            <Link2 className="w-3.5 h-3.5" />
+            <span>Test URL</span>
+          </motion.button>
+
+          {hasLocalViewFilters && (
+            <motion.button
+              type="button"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+              transition={{ duration: 0.14, ease: TACTICAL_EASE }}
+              onClick={() => {
+                setPeekedIds({});
+                setSearchQuery('');
+                setStatusFilter('all');
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-zinc-400 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              title="Reset search, filter, and peeks"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Clear</span>
+            </motion.button>
+          )}
         </div>
       </div>
 
-      {/* Contextual Instruction Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8D988C]">
-        <span>
-          Active{' '}
-          <span className="font-mono text-[#C7D0C5]">
-            {PLATFORMS.find((p) => p.id === activePlatform)?.domain}
-          </span>{' '}
-          feed · Click Peek, Block, or right-click any item
-        </span>
+      {/* Collapsible Live URL Tester (Fetches Real Thumbnails & Playable YouTube Embeds) */}
+      <AnimatePresence initial={false}>
+        {urlBarOpen && (
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={heightTransition}
+            className="overflow-hidden w-full"
+          >
+            <form
+              onSubmit={handleTestUrlSubmit}
+              className="p-3 rounded-lg border border-white/[0.08] bg-[#111113] space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+                <span>Paste a YouTube, X, Reddit, or TikTok URL to test live thumbnail and rules</span>
+                <button
+                  type="button"
+                  onClick={() => setUrlBarOpen(false)}
+                  className="text-zinc-500 hover:text-white shrink-0"
+                  aria-label="Close URL tester"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  value={urlInput}
+                  onChange={(e) => {
+                    setUrlInput(e.target.value);
+                    if (urlError) setUrlError(null);
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="flex-1 min-w-0 px-3 py-1.5 text-xs font-mono rounded-md bg-[#09090B] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none"
+                />
+                <motion.button
+                  type="submit"
+                  disabled={urlBusy}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                >
+                  {urlBusy ? 'Loading...' : 'Add to feed'}
+                </motion.button>
+              </div>
+              {urlError && <div className="text-xs text-rose-400">{urlError}</div>}
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Quiet Hairline Filter Tabs */}
+      <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] w-full max-w-full min-w-0">
+        <SegmentedControl
+          layoutId="feed-status-filter"
+          ariaLabel="Filter feed by status"
+          variant="underline"
+          options={[
+            { id: 'all', label: 'All', count: statusCounts.all },
+            { id: 'blocked', label: 'Blocked', count: statusCounts.blocked },
+            { id: 'spared', label: 'Spared', count: statusCounts.spared },
+            { id: 'visible', label: 'Visible', count: statusCounts.visible },
+          ]}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          className="min-w-0"
+        />
+
         {removedCount > 0 && (
-          <span className="font-mono text-[#95B55E] tabular-nums">
-            {removedCount} {removedCount === 1 ? 'item' : 'items'} seamlessly removed
+          <span className="pb-2 text-xs font-mono text-zinc-400 tabular-nums whitespace-nowrap shrink-0">
+            {removedCount} removed
           </span>
         )}
       </div>
 
-      {/* Feed Items with Smooth Height Expand/Collapse Animations */}
-      <div className="space-y-3">
-        {platformItems.length === 0 && (
-          <div className="py-12 px-6 text-center rounded-lg border border-[#242A25] bg-[#131614]">
-            <p className="text-sm text-[#C7D0C5]">No feed items match "{searchQuery}".</p>
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-[#1E241F] border border-[#343F35] text-[#E6EAE4] hover:border-[#7E9A4E]"
+      {/* Open Hairline-Divided Feed Stream */}
+      <LayoutGroup id={`feed-cards-${activePlatform}`}>
+        <div className="divide-y divide-white/[0.06] w-full max-w-full min-w-0">
+          {visibleRenderedCount === 0 && (
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: TACTICAL_EASE }}
+              className="py-14 px-4 text-center space-y-3"
             >
-              Clear search
-            </button>
-          </div>
-        )}
+              {statusFilter === 'blocked' &&
+              removedCount > 0 &&
+              config.displayMode === 'remove' ? (
+                <>
+                  <p className="text-sm text-zinc-400">
+                    {removedCount} blocked {removedCount === 1 ? 'item is' : 'items are'} removed in current mode.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onSetDisplayMode('collapsed')}
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-zinc-100 text-zinc-950 hover:bg-white transition-colors"
+                  >
+                    Switch to Collapsed
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-zinc-400">
+                    {searchQuery.trim()
+                      ? `No results for "${searchQuery}".`
+                      : `No ${statusFilter} items right now.`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setStatusFilter('all');
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md border border-white/[0.12] text-zinc-200 hover:border-white/30 transition-colors"
+                  >
+                    Show all
+                  </button>
+                </>
+              )}
+            </motion.div>
+          )}
 
-        <AnimatePresence initial={false}>
-          {platformItems.map(({ item, evaluation }) => {
-            const isPeeked = Boolean(peekedIds[item.id]);
-            const isRemoved = evaluation.blocked && config.displayMode === 'remove';
-            const isCollapsedMode =
-              evaluation.blocked && config.displayMode === 'collapsed';
-            const isBlurMode = evaluation.blocked && config.displayMode === 'blur';
-            const showCardBody = !isCollapsedMode || isPeeked;
-            const isBlurred = isBlurMode && !isPeeked;
-            const commentsOpen = Boolean(expandedComments[item.id]);
+          <AnimatePresence initial={false} mode="popLayout">
+            {platformItems.map(({ item, evaluation }, index) => {
+              const isPeeked = Boolean(peekedIds[item.id]);
+              const isPlaying = Boolean(playingIds[item.id]);
+              const isRemoved = evaluation.blocked && config.displayMode === 'remove';
+              const isCollapsedMode =
+                evaluation.blocked && config.displayMode === 'collapsed';
+              const isBlurMode = evaluation.blocked && config.displayMode === 'blur';
+              const showCardBody = !isCollapsedMode || isPeeked;
+              const isBlurred = isBlurMode && !isPeeked;
+              const commentsOpen = Boolean(expandedComments[item.id]);
+              const hasRealThumb = Boolean(item.thumbnailUrl && !failedThumbIds[item.id]);
+              const hasMediaSlot =
+                Boolean(item.videoId) ||
+                hasRealThumb ||
+                item.platform === 'youtube' ||
+                item.platform === 'tiktok';
 
-            if (isRemoved) {
-              return null;
-            }
+              if (isRemoved) {
+                return null;
+              }
 
-            return (
-              <motion.article
-                key={item.id}
-                layout="position"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0, marginTop: 0, marginBottom: 0 }}
-                transition={heightTransition}
-                onContextMenu={(e) =>
-                  handleOpenContextMenu(
-                    e,
-                    item.platform,
-                    item.authorHandle,
-                    item.authorName,
-                    item.title,
-                    'post'
-                  )
-                }
-                className="relative rounded-lg border border-[#262C27] bg-[#141715] overflow-hidden transition-colors hover:border-[#343C35]"
-              >
-                {/* Smoothly Animated Header Bar for Blocked Items (Collapsed Mode or Peeked Blur Mode) */}
-                <AnimatePresence initial={false}>
-                  {(isCollapsedMode || (isBlurMode && isPeeked)) && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={heightTransition}
-                      className="overflow-hidden"
-                    >
-                      <div
-                        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors ${
-                          isPeeked
-                            ? 'bg-[#1D1B14] border-b border-[#3B331E]'
-                            : 'bg-[#131614]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          {item.thumbnailUrl && !failedThumbIds[item.id] ? (
-                            <div className="relative w-14 h-9 rounded border border-[#2C332D] bg-[#0B0D0C] overflow-hidden shrink-0">
-                              <img
-                                src={item.thumbnailUrl}
-                                alt={`${item.thumbnailLabel || 'Blocked media'} thumbnail for ${item.authorName}`}
-                                referrerPolicy="no-referrer"
-                                onError={() =>
-                                  setFailedThumbIds((prev) => ({ ...prev, [item.id]: true }))
-                                }
-                                className={`w-full h-full object-cover transition-all duration-200 ${
-                                  isPeeked
-                                    ? 'opacity-100 filter-none'
-                                    : 'opacity-60 grayscale-[35%] blur-[1px]'
-                                }`}
-                              />
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"
-                              />
-                              <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-semibold text-[#F1F5EF] leading-none">
-                                {item.duration || item.thumbnailLabel || 'MEDIA'}
-                              </span>
-                            </div>
-                          ) : isPeeked ? (
-                            <Eye className="w-3.5 h-3.5 text-[#EAB348] shrink-0" />
-                          ) : (
-                            <EyeOff className="w-3.5 h-3.5 text-[#8A9589] shrink-0" />
-                          )}
-                          <span
-                            className={`truncate ${
-                              isPeeked ? 'text-[#EAB348]' : 'text-[#9FA99E]'
-                            }`}
-                          >
-                            {isPeeked ? 'Peeking hidden item' : 'Hidden by ChudBlock'}
-                            <span
-                              className={`mx-1.5 ${
-                                isPeeked ? 'text-[#7A6A3A]' : 'text-[#586257]'
-                              }`}
-                              aria-hidden="true"
-                            >
-                              ·
-                            </span>
-                            <span className={isPeeked ? 'text-[#F3D895]' : 'text-[#D4DCD2]'}>
-                              {evaluation.reason}
-                            </span>
-                          </span>
-                        </div>
+              const staggerDelay = prefersReducedMotion ? 0 : Math.min(index * 0.015, 0.08);
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => togglePeek(item.id)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-colors ${
-                              isPeeked
-                                ? 'bg-[#2A2517] border border-[#4D4226] text-[#F2D38B] hover:text-white'
-                                : 'bg-[#1B201C] border border-[#313A32] text-[#E6EAE4] hover:border-[#7E9A4E]'
-                            }`}
-                          >
-                            {isPeeked ? (
-                              <>
-                                <EyeOff className="w-3 h-3" />
-                                <span>Re-hide</span>
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-3 h-3" />
-                                <span>Peek</span>
-                              </>
-                            )}
-                          </button>
-                          {evaluation.matchedCreator && (
-                            <button
-                              type="button"
-                              onClick={() => onUnblockCreator(evaluation.matchedCreator!)}
-                              className="inline-flex items-center gap-1 text-[#95B55E] hover:text-[#B9DC7D] font-medium transition-colors"
-                            >
-                              <Undo2 className="w-3 h-3" />
-                              <span>Unblock</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Smoothly Expanding / Collapsing Card Body */}
-                <AnimatePresence initial={false}>
-                  {showCardBody && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={heightTransition}
-                      className="overflow-hidden"
-                    >
-                      <div
-                        className={`p-4 transition-[filter,opacity] duration-200 ${
-                          isBlurred ? 'blur-md select-none opacity-45' : ''
-                        }`}
+              return (
+                <motion.article
+                  key={item.id}
+                  layout="position"
+                  initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { height: 0, opacity: 0, marginTop: 0, marginBottom: 0 }
+                  }
+                  transition={{
+                    duration: prefersReducedMotion ? 0.01 : 0.18,
+                    delay: staggerDelay,
+                    ease: TACTICAL_EASE,
+                    layout: { duration: prefersReducedMotion ? 0.01 : 0.18, ease: TACTICAL_EASE },
+                  }}
+                  onContextMenu={(e) =>
+                    handleOpenContextMenu(
+                      e,
+                      item.platform,
+                      item.authorHandle,
+                      item.authorName,
+                      item.title,
+                      'post'
+                    )
+                  }
+                  className="relative overflow-hidden w-full max-w-full min-w-0"
+                >
+                  {/* Razor-Slim Collapsed Row (Mobile-Safe Wrap/Truncate) */}
+                  <AnimatePresence initial={false}>
+                    {(isCollapsedMode || (isBlurMode && isPeeked)) && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={heightTransition}
+                        className="overflow-hidden w-full min-w-0"
                       >
                         <div
-                          className={
-                            item.platform === 'youtube' ||
-                            item.platform === 'tiktok' ||
-                            Boolean(item.thumbnailUrl)
-                              ? 'flex flex-col sm:flex-row gap-4'
-                              : 'space-y-2.5'
-                          }
+                          className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 py-3 text-xs transition-colors w-full min-w-0 ${
+                            isPeeked ? 'text-amber-400' : 'text-zinc-500'
+                          }`}
                         >
-                          {/* Media Thumbnail Frame (Video, Clip, Image, Short) */}
-                          {(item.platform === 'youtube' ||
-                            item.platform === 'tiktok' ||
-                            Boolean(item.thumbnailUrl)) && (
-                            <div
-                              className={`relative shrink-0 rounded border ${
-                                TONE_BG[item.thumbnailTone]
-                              } ${
-                                item.platform === 'tiktok'
-                                  ? 'w-full sm:w-32 h-36 sm:h-44'
-                                  : item.platform === 'youtube'
-                                    ? 'w-full sm:w-52 aspect-video'
-                                    : 'w-full sm:w-44 aspect-video'
-                              } overflow-hidden flex flex-col justify-between`}
-                            >
-                              {item.thumbnailUrl && !failedThumbIds[item.id] ? (
-                                <>
-                                  <img
-                                    src={item.thumbnailUrl}
-                                    alt={`${item.thumbnailLabel || 'Media'} thumbnail for ${item.authorName}`}
-                                    referrerPolicy="no-referrer"
-                                    onError={() =>
-                                      setFailedThumbIds((prev) => ({
-                                        ...prev,
-                                        [item.id]: true,
-                                      }))
-                                    }
-                                    className="absolute inset-0 w-full h-full object-cover"
-                                  />
-                                  <div
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/35"
-                                  />
-                                  <div className="relative z-10 p-2 flex items-center justify-between text-[10px] font-mono text-[#E6EAE4]">
-                                    <span className="bg-[#0C0E0D]/80 px-1.5 py-0.5 rounded border border-white/10">
-                                      {item.thumbnailLabel || 'MEDIA'}
-                                    </span>
-                                    {item.duration && (
-                                      <span className="tabular-nums text-[#F1F5EF] bg-[#0C0E0D]/85 px-1.5 py-0.5 rounded">
-                                        {item.duration}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {item.thumbnailCaption && (
-                                    <div className="relative z-10 px-2 pb-2 text-[10px] font-medium tracking-wide text-[#E6EAE4]/90 leading-snug line-clamp-2">
-                                      {item.thumbnailCaption}
-                                    </div>
-                                  )}
-                                </>
-                              ) : (
-                                <div className="p-3 h-full flex flex-col justify-between">
-                                  <div className="flex items-center justify-between text-[10px] font-mono text-[#A6B0A5]">
-                                    <span>{item.thumbnailLabel || 'VIDEO'}</span>
-                                    {item.duration && (
-                                      <span className="tabular-nums text-[#E6EAE4] bg-[#0C0E0D]/80 px-1.5 py-0.5 rounded">
-                                        {item.duration}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[11px] font-semibold tracking-wide text-[#E6EAE4]/90 leading-snug">
-                                    {item.thumbnailCaption}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            {isPeeked ? (
+                              <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5 text-zinc-600 shrink-0" />
+                            )}
+                            <span className="truncate min-w-0">
+                              <span>{isPeeked ? 'Peeking' : 'Hidden'}</span>
+                              <span className="mx-1.5 text-zinc-700" aria-hidden="true">·</span>
+                              <span className={isPeeked ? 'text-amber-200' : 'text-zinc-400'}>
+                                {evaluation.reason}
+                              </span>
+                            </span>
+                          </div>
 
-                          {/* Card Body */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="text-xs text-[#8E998D] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                                {item.subreddit && (
-                                  <>
-                                    <span className="font-semibold text-[#D6DED4]">
-                                      {item.subreddit}
-                                    </span>
-                                    <span aria-hidden="true">·</span>
-                                  </>
-                                )}
-                                <span className="font-medium text-[#E0E6DE]">
-                                  {item.authorName}
-                                </span>
-                                {item.verified && (
-                                  <CheckCircle2
-                                    className="w-3.5 h-3.5 text-[#7E9A4E] inline shrink-0"
-                                    aria-label="Verified"
+                          <div className="flex items-center gap-3.5 shrink-0 ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => togglePeek(item.id)}
+                              className="font-medium text-zinc-300 hover:text-white transition-colors"
+                            >
+                              {isPeeked ? 'Hide' : 'Peek'}
+                            </button>
+                            {evaluation.matchedCreator ? (
+                              <button
+                                type="button"
+                                onClick={() => onUnblockCreator(evaluation.matchedCreator!)}
+                                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-medium transition-colors"
+                              >
+                                <Undo2 className="w-3 h-3" />
+                                <span>Unblock</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onAllowChannel(
+                                    item.authorHandle,
+                                    item.authorName,
+                                    item.platform
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-medium transition-colors"
+                              >
+                                <ShieldCheck className="w-3 h-3" />
+                                <span>Allow</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Clean Open Feed Entry */}
+                  <AnimatePresence initial={false}>
+                    {showCardBody && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={heightTransition}
+                        className="overflow-hidden w-full min-w-0"
+                      >
+                        <div
+                          className={`py-4 transition-[filter,opacity] duration-200 w-full min-w-0 ${
+                            isBlurred ? 'blur-md select-none opacity-40' : ''
+                          }`}
+                        >
+                          <div
+                            className={
+                              hasMediaSlot
+                                ? 'flex flex-col sm:flex-row gap-4 min-w-0'
+                                : 'space-y-2 min-w-0'
+                            }
+                          >
+                            {/* Honest Media Slot: Real Video/Thumbnail or Clean Native Frame */}
+                            {hasMediaSlot && (
+                              <div
+                                className={`relative shrink-0 rounded-lg border border-white/[0.08] bg-[#111113] overflow-hidden ${
+                                  item.platform === 'tiktok'
+                                    ? 'w-full sm:w-28 h-40'
+                                    : isPlaying
+                                      ? 'w-full sm:w-72 aspect-video'
+                                      : 'w-full sm:w-44 aspect-video'
+                                }`}
+                              >
+                                {isPlaying && item.videoId ? (
+                                  <iframe
+                                    src={`https://www.youtube-nocookie.com/embed/${item.videoId}?autoplay=1`}
+                                    title={item.title}
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                    allowFullScreen
+                                    className="w-full h-full border-0"
                                   />
+                                ) : hasRealThumb ? (
+                                  <>
+                                    <img
+                                      src={item.thumbnailUrl}
+                                      alt={`${item.authorName} thumbnail`}
+                                      referrerPolicy="no-referrer"
+                                      onError={() =>
+                                        setFailedThumbIds((prev) => ({
+                                          ...prev,
+                                          [item.id]: true,
+                                        }))
+                                      }
+                                      className="w-full h-full object-cover"
+                                    />
+                                    {item.videoId && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPlayingIds((prev) => ({
+                                            ...prev,
+                                            [item.id]: true,
+                                          }))
+                                        }
+                                        aria-label={`Play ${item.title}`}
+                                        className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/45 transition-colors group"
+                                      >
+                                        <span className="w-9 h-9 rounded-full bg-black/75 border border-white/20 flex items-center justify-center text-white group-hover:scale-105 transition-transform">
+                                          <Play className="w-4 h-4 fill-white ml-0.5" />
+                                        </span>
+                                      </button>
+                                    )}
+                                    {item.duration && (
+                                      <span className="absolute bottom-1.5 right-1.5 font-mono tabular-nums text-[10px] text-zinc-100 bg-black/80 px-1.5 py-0.5 rounded">
+                                        {item.duration}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <div className="w-full h-full p-3 flex flex-col justify-between bg-[#111113]">
+                                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-500">
+                                      <span>{PLATFORM_NAMES[item.platform]}</span>
+                                      {item.duration && (
+                                        <span className="tabular-nums text-zinc-400">
+                                          {item.duration}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-col items-start gap-1 min-w-0">
+                                      {renderMediaIcon(item.mediaType)}
+                                      <span className="font-mono text-[11px] text-zinc-400 truncate max-w-full">
+                                        {item.authorHandle}
+                                      </span>
+                                    </div>
+                                  </div>
                                 )}
-                                <span className="font-mono text-[11px] text-[#838E82]">
-                                  {item.authorHandle}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span>{item.timestamp}</span>
+                              </div>
+                            )}
+
+                            {/* Entry Content */}
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-start justify-between gap-3 min-w-0">
+                                <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                                  {item.subreddit && (
+                                    <>
+                                      <span className="font-medium text-zinc-300">
+                                        {item.subreddit}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                    </>
+                                  )}
+                                  <span className="font-medium text-zinc-200 truncate">
+                                    {item.authorName}
+                                  </span>
+                                  {item.verified && (
+                                    <CheckCircle2
+                                      className="w-3.5 h-3.5 text-zinc-400 inline shrink-0"
+                                      aria-label="Verified"
+                                    />
+                                  )}
+                                  <span className="font-mono text-[11px] text-zinc-500 truncate">
+                                    {item.authorHandle}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{item.timestamp}</span>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {item.custom && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveCustomItem(item.id)}
+                                      className="p-1 text-zinc-500 hover:text-rose-400 transition-colors"
+                                      title="Remove tested URL"
+                                      aria-label="Remove tested URL"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  {config.showInlineButtons && !evaluation.blocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onBlockCreator(
+                                          item.authorHandle,
+                                          item.authorName,
+                                          item.platform
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-rose-400 transition-colors whitespace-nowrap"
+                                      title={`Block ${item.authorHandle}`}
+                                    >
+                                      <Ban className="w-3 h-3" />
+                                      <span>Block</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
 
-                              {config.showInlineButtons && !evaluation.blocked && (
+                              <h3 className="text-[15px] font-semibold text-zinc-100 leading-snug mt-1 break-words">
+                                {item.title}
+                              </h3>
+
+                              {item.body && (
+                                <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed line-clamp-3 break-words">
+                                  {item.body}
+                                </p>
+                              )}
+
+                              {evaluation.sparedByAllowlist && (
+                                <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+                                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Allowlisted</span>
+                                </div>
+                              )}
+
+                              {evaluation.sparedByContext && (
+                                <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+                                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    Context Shield · spared ({evaluation.exemptionSignals[0] || 'editorial'})
+                                  </span>
+                                </div>
+                              )}
+
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className="tabular-nums truncate">{item.metrics}</span>
+                                  {item.sourceUrl && (
+                                    <a
+                                      href={item.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 text-zinc-400 hover:text-white transition-colors shrink-0"
+                                    >
+                                      <span>Source</span>
+                                      <ArrowUpRight className="w-3 h-3" />
+                                    </a>
+                                  )}
+                                </div>
+
+                                {item.comments.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleComments(item.id)}
+                                    className="inline-flex items-center gap-1.5 text-zinc-400 hover:text-white transition-colors shrink-0"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span>
+                                      {commentsOpen ? 'Hide' : item.comments.length}{' '}
+                                      {item.comments.length === 1 ? 'reply' : 'replies'}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Clean Threaded Replies */}
+                          <AnimatePresence initial={false}>
+                            {commentsOpen && item.comments.length > 0 && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={heightTransition}
+                                className="overflow-hidden"
+                              >
+                                <div className="mt-3 pt-2 space-y-1">
+                                  {item.comments.map((comment) =>
+                                    renderComment(comment, item.platform)
+                                  )}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+
+                        {/* Blur Mode Overlay */}
+                        {isBlurred && (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#09090B]/60 px-4 text-center">
+                            <div className="text-xs text-zinc-300">
+                              Hidden · {evaluation.reason}
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => togglePeek(item.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#18181B] border border-white/[0.12] text-xs font-medium text-zinc-100 hover:border-white/30 transition-colors"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Reveal</span>
+                              </button>
+                              {evaluation.matchedCreator ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onUnblockCreator(evaluation.matchedCreator!)}
+                                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
+                                >
+                                  Unblock
+                                </button>
+                              ) : (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onBlockCreator(
+                                    onAllowChannel(
                                       item.authorHandle,
                                       item.authorName,
                                       item.platform
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-[#B3BDB1] bg-[#1A1E1B] border border-[#2D352E] hover:border-[#D44B4B] hover:text-[#F4A1A1] transition-colors whitespace-nowrap shrink-0"
-                                  title={`One-click block ${item.authorHandle}`}
+                                  className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
                                 >
-                                  <Ban className="w-3 h-3" />
-                                  <span>Block</span>
-                                </button>
-                              )}
-                            </div>
-
-                            <h3 className="text-[15px] font-semibold text-[#F1F5EF] leading-snug mt-1.5">
-                              {item.title}
-                            </h3>
-
-                            {item.body && (
-                              <p className="text-xs text-[#AEB8AC] mt-1.5 leading-relaxed">
-                                {item.body}
-                              </p>
-                            )}
-
-                            {/* Context Shield Explanation Line */}
-                            {evaluation.sparedByContext && (
-                              <div className="mt-2.5 flex items-center gap-1.5 text-xs text-[#95B55E]">
-                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  Context Shield spared this post (matched{' '}
-                                  <span className="font-mono">
-                                    "{evaluation.matchedKeywords[0]}"
-                                  </span>{' '}
-                                  but detected{' '}
-                                  <span className="font-mono">
-                                    {evaluation.exemptionSignals.slice(0, 2).join(', ')}
-                                  </span>
-                                  )
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Metrics & Comments Toggle */}
-                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7E897D]">
-                              <span className="tabular-nums">{item.metrics}</span>
-                              {item.comments.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleComments(item.id)}
-                                  className="inline-flex items-center gap-1.5 text-[#A7B2A6] hover:text-[#EEF2EC] font-medium transition-colors"
-                                >
-                                  <MessageSquare className="w-3.5 h-3.5" />
-                                  <span>
-                                    {commentsOpen ? 'Hide' : 'Show'} {item.comments.length}{' '}
-                                    {item.comments.length === 1 ? 'reply' : 'replies'}
-                                  </span>
+                                  Allow
                                 </button>
                               )}
                             </div>
                           </div>
-                        </div>
-
-                        {/* Smoothly Collapsible Comment Thread */}
-                        <AnimatePresence initial={false}>
-                          {commentsOpen && item.comments.length > 0 && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={heightTransition}
-                              className="overflow-hidden"
-                            >
-                              <div className="mt-3.5 pt-3 border-t border-[#222823] space-y-2">
-                                {item.comments.map((comment) =>
-                                  renderComment(comment, item.platform)
-                                )}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-
-                      {/* Blur Mode Overlay */}
-                      {isBlurred && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[#0C0E0D]/55 px-4 text-center">
-                          <div className="text-xs font-medium text-[#E6EAE4]">
-                            Hidden by ChudBlock · {evaluation.reason}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => togglePeek(item.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#191E1A] border border-[#3A453B] text-xs font-medium text-[#EEF2EC] hover:border-[#95B55E]"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Reveal card</span>
-                            </button>
-                            {evaluation.matchedCreator && (
-                              <button
-                                type="button"
-                                onClick={() => onUnblockCreator(evaluation.matchedCreator!)}
-                                className="px-3 py-1.5 rounded-md bg-[#141715] border border-[#2C332D] text-xs font-medium text-[#95B55E] hover:border-[#95B55E]"
-                              >
-                                Unblock
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.article>
-            );
-          })}
-        </AnimatePresence>
-      </div>
-
-      {/* Realistic Browser Right-Click Context Menu */}
-      {contextMenu.visible && (
-        <div
-          role="menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="fixed z-50 w-64 rounded-lg border border-[#343E35] bg-[#161A17] py-1.5 shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="px-3 py-1.5 border-b border-[#252C26] text-[11px] text-[#8E998D] truncate">
-            ChudBlock · {contextMenu.authorHandle}
-          </div>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onBlockCreator(
-                contextMenu.authorHandle,
-                contextMenu.authorName,
-                contextMenu.platform
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.article>
               );
-              closeContextMenu();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-[#F1F5EF] hover:bg-[#232A24] transition-colors"
-          >
-            <Ban className="w-3.5 h-3.5 text-[#D44B4B] shrink-0" />
-            <span className="truncate">Block {contextMenu.authorHandle}</span>
-          </button>
+            })}
+          </AnimatePresence>
+        </div>
+      </LayoutGroup>
 
-          {contextMenu.suggestedKeyword && (
+      {/* Right-Click Context Menu */}
+      <AnimatePresence>
+        {contextMenu.visible && (
+          <motion.div
+            role="menu"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -2 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.13, ease: TACTICAL_EASE }}
+            style={{ left: contextMenu.x, top: contextMenu.y, transformOrigin: 'top left' }}
+            className="fixed z-50 w-60 rounded-lg border border-white/[0.1] bg-[#141417] py-1 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3 py-1.5 border-b border-white/[0.06] text-[11px] font-mono text-zinc-500 truncate">
+              {contextMenu.authorHandle}
+            </div>
             <button
               type="button"
               role="menuitem"
               onClick={() => {
-                onAddKeyword(contextMenu.suggestedKeyword!);
+                onBlockCreator(
+                  contextMenu.authorHandle,
+                  contextMenu.authorName,
+                  contextMenu.platform
+                );
                 closeContextMenu();
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-[#D5DDD3] hover:bg-[#232A24] transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-100 hover:bg-white/[0.06] transition-colors"
             >
-              <EyeOff className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
-              <span className="truncate">
-                Mute "{contextMenu.suggestedKeyword}"
-              </span>
+              <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span className="truncate">Block {contextMenu.authorHandle}</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              navigator.clipboard?.writeText(contextMenu.authorHandle);
-              onNotify(`Copied ${contextMenu.authorHandle}`);
-              closeContextMenu();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-[#AEB8AC] hover:bg-[#232A24] transition-colors"
-          >
-            <Copy className="w-3.5 h-3.5 shrink-0" />
-            <span>Copy creator handle</span>
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onAllowChannel(
+                  contextMenu.authorHandle,
+                  contextMenu.authorName,
+                  contextMenu.platform
+                );
+                closeContextMenu();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-emerald-400 hover:bg-white/[0.06] transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">Allow {contextMenu.authorHandle}</span>
+            </button>
+
+            {contextMenu.suggestedKeyword && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onAddKeyword(contextMenu.suggestedKeyword!);
+                  closeContextMenu();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/[0.06] transition-colors"
+              >
+                <Ban className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">Filter "{contextMenu.suggestedKeyword}"</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                navigator.clipboard?.writeText(contextMenu.authorHandle);
+                onNotify(`Copied ${contextMenu.authorHandle}`);
+                closeContextMenu();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100 transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span>Copy handle</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

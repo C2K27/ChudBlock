@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Settings, Undo2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Undo2, X } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { BlockedMediaEntry, BlockedMediaPanel } from './components/BlockedMediaPanel';
 import { BlocklistStudio } from './components/BlocklistStudio';
 import { ExtensionPopup } from './components/ExtensionPopup';
@@ -7,38 +8,73 @@ import { FeedSimulator } from './components/FeedSimulator';
 import {
   FilteredBreakdownChart,
   LiveCategoryCounts,
+  PlatformActivitySummary,
 } from './components/FilteredBreakdownChart';
+import { TACTICAL_EASE, TACTICAL_SPRING, TactileSwitch } from './components/MotionControls';
+import { NotificationCenter } from './components/NotificationCenter';
 import {
-  BANNER_PATH,
   COMMUNITY_SUBSCRIPTIONS,
   DASHBOARD_FEED_ITEMS,
   DEFAULT_CONFIG,
+  STARTER_ALLOWLIST,
   STARTER_CREATORS,
   STARTER_KEYWORDS,
 } from './data/starterData';
-import { downloadExtensionZip } from './engine/extensionGenerator';
 import {
+  classifyCategory,
   evaluateContent,
-  isFarLeftCategory,
   normalizeHandle,
+  parseImportedList,
+  parseProfileBackup,
 } from './engine/matcher';
 import {
+  AllowlistedChannel,
   AppView,
   BlockedCreator,
   ChudBlockConfig,
   CommunitySubscription,
+  FeedItem,
+  FilterCategoryKey,
   KeywordRule,
+  NotificationItem,
+  NotificationKind,
   Platform,
   UndoToast,
 } from './types/chudblock';
+import { playTactileToggleSound } from './utils/tactileSound';
 
 const STORAGE_KEY = 'chudblock_workbench_v1';
+const MAX_NOTIFICATIONS = 40;
+
+const PLATFORM_META: { id: Platform; label: string; domain: string }[] = [
+  { id: 'youtube', label: 'YouTube', domain: 'youtube.com' },
+  { id: 'x', label: 'X', domain: 'x.com' },
+  { id: 'reddit', label: 'Reddit', domain: 'reddit.com' },
+  { id: 'tiktok', label: 'TikTok', domain: 'tiktok.com' },
+];
 
 interface PersistedState {
   config: ChudBlockConfig;
   creators: BlockedCreator[];
   keywords: KeywordRule[];
+  allowlist: AllowlistedChannel[];
   subscriptions: CommunitySubscription[];
+  customItems?: FeedItem[];
+  notifications?: NotificationItem[];
+  lastCheckedAt?: string | null;
+  lastUpdateSummary?: string;
+}
+
+function createInitialNotification(): NotificationItem {
+  return {
+    id: 'notif-initial-sync',
+    kind: 'update',
+    title: 'Blocklists up to date',
+    detail: `${STARTER_CREATORS.length} creators and ${STARTER_KEYWORDS.length} keyword rules active locally.`,
+    timestamp: new Date().toISOString(),
+    read: false,
+    targetView: 'settings',
+  };
 }
 
 function loadInitialState(): PersistedState {
@@ -63,13 +99,78 @@ function loadInitialState(): PersistedState {
         const missingKeywords = STARTER_KEYWORDS.filter(
           (kw) => !existingPhrases.has(kw.phrase.trim().toLowerCase())
         );
+
+        const farLeftLegacy = parsed.config.blockFarLeftExtremists !== false;
+        const mergedCategoryToggles: Record<FilterCategoryKey, boolean> = {
+          ...DEFAULT_CONFIG.categoryToggles,
+          ...(parsed.config.categoryToggles || {}),
+          farLeft:
+            parsed.config.categoryToggles?.farLeft !== undefined
+              ? parsed.config.categoryToggles.farLeft
+              : farLeftLegacy,
+        };
+
+        const validInterval =
+          parsed.config.liveUpdateIntervalMinutes === 0 ||
+          parsed.config.liveUpdateIntervalMinutes === 15 ||
+          parsed.config.liveUpdateIntervalMinutes === 60 ||
+          parsed.config.liveUpdateIntervalMinutes === 360 ||
+          parsed.config.liveUpdateIntervalMinutes === 1440
+            ? parsed.config.liveUpdateIntervalMinutes
+            : DEFAULT_CONFIG.liveUpdateIntervalMinutes;
+
         return {
-          config: { ...DEFAULT_CONFIG, ...parsed.config },
+          config: {
+            ...DEFAULT_CONFIG,
+            ...parsed.config,
+            soundEnabled:
+              typeof parsed.config.soundEnabled === 'boolean'
+                ? parsed.config.soundEnabled
+                : DEFAULT_CONFIG.soundEnabled,
+            liveUpdatesEnabled:
+              typeof parsed.config.liveUpdatesEnabled === 'boolean'
+                ? parsed.config.liveUpdatesEnabled
+                : DEFAULT_CONFIG.liveUpdatesEnabled,
+            liveUpdateIntervalMinutes: validInterval,
+            notificationsEnabled:
+              typeof parsed.config.notificationsEnabled === 'boolean'
+                ? parsed.config.notificationsEnabled
+                : DEFAULT_CONFIG.notificationsEnabled,
+            notifyOnRuleUpdates:
+              typeof parsed.config.notifyOnRuleUpdates === 'boolean'
+                ? parsed.config.notifyOnRuleUpdates
+                : DEFAULT_CONFIG.notifyOnRuleUpdates,
+            notifyOnSubscriptionSync:
+              typeof parsed.config.notifyOnSubscriptionSync === 'boolean'
+                ? parsed.config.notifyOnSubscriptionSync
+                : DEFAULT_CONFIG.notifyOnSubscriptionSync,
+            showToastNotifications:
+              typeof parsed.config.showToastNotifications === 'boolean'
+                ? parsed.config.showToastNotifications
+                : DEFAULT_CONFIG.showToastNotifications,
+            blockFarLeftExtremists: mergedCategoryToggles.farLeft,
+            categoryToggles: mergedCategoryToggles,
+          },
           creators: [...missingStarters, ...cleanedCreators],
           keywords: [...missingKeywords, ...parsed.keywords],
+          allowlist: Array.isArray(parsed.allowlist)
+            ? parsed.allowlist
+            : STARTER_ALLOWLIST,
           subscriptions: Array.isArray(parsed.subscriptions)
             ? parsed.subscriptions
             : COMMUNITY_SUBSCRIPTIONS,
+          customItems: Array.isArray(parsed.customItems) ? parsed.customItems : [],
+          notifications: Array.isArray(parsed.notifications)
+            ? parsed.notifications.slice(0, MAX_NOTIFICATIONS)
+            : [createInitialNotification()],
+          lastCheckedAt:
+            typeof parsed.lastCheckedAt === 'string'
+              ? parsed.lastCheckedAt
+              : new Date().toISOString(),
+          lastUpdateSummary:
+            typeof parsed.lastUpdateSummary === 'string'
+              ? parsed.lastUpdateSummary
+              : 'All local blocklists are up to date.',
         };
       }
     }
@@ -80,38 +181,94 @@ function loadInitialState(): PersistedState {
     config: DEFAULT_CONFIG,
     creators: STARTER_CREATORS,
     keywords: STARTER_KEYWORDS,
+    allowlist: STARTER_ALLOWLIST,
     subscriptions: COMMUNITY_SUBSCRIPTIONS,
+    customItems: [],
+    notifications: [createInitialNotification()],
+    lastCheckedAt: new Date().toISOString(),
+    lastUpdateSummary: 'All local blocklists are up to date.',
   };
 }
 
 export default function App() {
   const initial = useMemo(() => loadInitialState(), []);
+  const prefersReducedMotion = useReducedMotion();
 
-  const [activeView, setActiveView] = useState<AppView>('dashboard');
+  const [activeView, setActiveView] = useState<AppView>('feed');
   const [activePlatform, setActivePlatform] = useState<Platform>('youtube');
   const [config, setConfig] = useState<ChudBlockConfig>(initial.config);
   const [baseCreators, setBaseCreators] = useState<BlockedCreator[]>(initial.creators);
   const [baseKeywords, setBaseKeywords] = useState<KeywordRule[]>(initial.keywords);
+  const [allowlist, setAllowlist] = useState<AllowlistedChannel[]>(initial.allowlist);
   const [subscriptions, setSubscriptions] = useState<CommunitySubscription[]>(
     initial.subscriptions
   );
+  const [customItems, setCustomItems] = useState<FeedItem[]>(initial.customItems || []);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(
+    initial.notifications || []
+  );
+  const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(
+    initial.lastCheckedAt || null
+  );
+  const [lastUpdateSummary, setLastUpdateSummary] = useState<string>(
+    initial.lastUpdateSummary || 'All local blocklists are up to date.'
+  );
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [toast, setToast] = useState<UndoToast | null>(null);
-  const [zipBusy, setZipBusy] = useState(false);
 
-  // Persist extension settings and lists locally
+  const checkingRef = useRef(false);
+  const subscriptionsRef = useRef(subscriptions);
+  const configRef = useRef(config);
+  const creatorsRef = useRef(baseCreators);
+  const keywordsRef = useRef(baseKeywords);
+
+  useEffect(() => {
+    subscriptionsRef.current = subscriptions;
+  }, [subscriptions]);
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+  useEffect(() => {
+    creatorsRef.current = baseCreators;
+  }, [baseCreators]);
+  useEffect(() => {
+    keywordsRef.current = baseKeywords;
+  }, [baseKeywords]);
+
+  // Persist settings, rules, tested URLs, and notification history locally
   useEffect(() => {
     try {
       const payload: PersistedState = {
         config,
         creators: baseCreators,
         keywords: baseKeywords,
+        allowlist,
         subscriptions,
+        customItems,
+        notifications: notifications.slice(0, MAX_NOTIFICATIONS),
+        lastCheckedAt,
+        lastUpdateSummary,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors in private mode
     }
-  }, [config, baseCreators, baseKeywords, subscriptions]);
+  }, [
+    config,
+    baseCreators,
+    baseKeywords,
+    allowlist,
+    subscriptions,
+    customItems,
+    notifications,
+    lastCheckedAt,
+    lastUpdateSummary,
+  ]);
+
+  const allFeedItems = useMemo<FeedItem[]>(
+    () => [...customItems, ...DASHBOARD_FEED_ITEMS],
+    [customItems]
+  );
 
   // Merge starter + user rules with enabled community subscriptions
   const activeCreators = useMemo<BlockedCreator[]>(() => {
@@ -147,53 +304,18 @@ export default function App() {
     return [...baseKeywords, ...subEntries];
   }, [baseKeywords, subscriptions]);
 
-  // Calculate live stats for the currently viewed platform
-  const platformStats = useMemo(() => {
-    const items = DASHBOARD_FEED_ITEMS.filter((i) => i.platform === activePlatform);
-    let blocked = 0;
-    let spared = 0;
+  const activeNonMutedRuleCount = useMemo(
+    () =>
+      activeCreators.filter((c) => !c.muted).length +
+      activeKeywords.filter((k) => !k.muted).length,
+    [activeCreators, activeKeywords]
+  );
 
-    for (const item of items) {
-      const res = evaluateContent(
-        {
-          platform: item.platform,
-          authorHandle: item.authorHandle,
-          authorName: item.authorName,
-          text: `${item.title} ${item.body || ''} ${item.thumbnailCaption || ''}`,
-          isJournalism: item.isJournalism,
-        },
-        config,
-        activeCreators,
-        activeKeywords
-      );
-      if (res.blocked) blocked += 1;
-      if (res.sparedByContext) spared += 1;
-
-      if (config.filterComments) {
-        for (const comment of item.comments) {
-          const cRes = evaluateContent(
-            {
-              platform: item.platform,
-              authorHandle: comment.authorHandle,
-              authorName: comment.authorName,
-              text: comment.body,
-            },
-            config,
-            activeCreators,
-            activeKeywords
-          );
-          if (cRes.blocked) blocked += 1;
-        }
-      }
-    }
-
-    return { blocked, spared };
-  }, [activePlatform, config, activeCreators, activeKeywords]);
-
-  // Compute live filtered counts grouped by category and collect blocked media thumbnails
-  const { liveTodayCounts, blockedMediaEntries } = useMemo<{
+  // Single-pass live evaluation across all platforms for feed counters, activity summary, and media gallery
+  const { liveTodayCounts, blockedMediaEntries, platformSummaryMap } = useMemo<{
     liveTodayCounts: LiveCategoryCounts;
     blockedMediaEntries: BlockedMediaEntry[];
+    platformSummaryMap: Record<Platform, { blocked: number; spared: number }>;
   }>(() => {
     const counts: LiveCategoryCounts = {
       commentary: 0,
@@ -202,30 +324,33 @@ export default function App() {
       farLeft: 0,
       manosphere: 0,
     };
+    const perPlatform: Record<Platform, { blocked: number; spared: number }> = {
+      youtube: { blocked: 0, spared: 0 },
+      x: { blocked: 0, spared: 0 },
+      reddit: { blocked: 0, spared: 0 },
+      tiktok: { blocked: 0, spared: 0 },
+    };
     const blockedMedia: BlockedMediaEntry[] = [];
 
-    const tallyCategory = (categoryText: string) => {
-      const cat = categoryText.toLowerCase();
-      if (isFarLeftCategory(cat)) {
-        counts.farLeft += 1;
-      } else if (cat.includes('extremist') || cat.includes('far-right') || cat.includes('hate')) {
-        counts.farRight += 1;
-      } else if (cat.includes('manosphere') || cat.includes('hustle') || cat.includes('streamer')) {
-        counts.manosphere += 1;
-      } else if (cat.includes('rage-bait') || cat.includes('gaming') || cat.includes('outrage') || cat.includes('anti-woke')) {
-        counts.rageBait += 1;
-      } else {
-        counts.commentary += 1;
-      }
+    const tallyKey = (key?: FilterCategoryKey) => {
+      counts[key || 'rageBait'] += 1;
     };
 
-    const resolveHitCategory = (matchedCreator?: string, matchedKeywords?: string[]) => {
+    const resolveHitCategory = (
+      matchedCategory?: FilterCategoryKey,
+      matchedCreator?: string,
+      matchedKeywords?: string[]
+    ) => {
+      if (matchedCategory) {
+        tallyKey(matchedCategory);
+        return;
+      }
       if (matchedCreator) {
         const hit = activeCreators.find(
           (c) => normalizeHandle(c.handle) === normalizeHandle(matchedCreator)
         );
         if (hit) {
-          tallyCategory(hit.category);
+          tallyKey(classifyCategory(hit.category));
           return;
         }
       }
@@ -234,14 +359,14 @@ export default function App() {
           (k) => k.phrase.toLowerCase() === matchedKeywords[0].toLowerCase()
         );
         if (kHit) {
-          tallyCategory(kHit.category);
+          tallyKey(classifyCategory(kHit.category));
           return;
         }
       }
       counts.rageBait += 1;
     };
 
-    for (const item of DASHBOARD_FEED_ITEMS) {
+    for (const item of allFeedItems) {
       const res = evaluateContent(
         {
           platform: item.platform,
@@ -252,11 +377,16 @@ export default function App() {
         },
         config,
         activeCreators,
-        activeKeywords
+        activeKeywords,
+        allowlist
       );
       if (res.blocked) {
-        resolveHitCategory(res.matchedCreator, res.matchedKeywords);
+        perPlatform[item.platform].blocked += 1;
+        resolveHitCategory(res.matchedCategory, res.matchedCreator, res.matchedKeywords);
         blockedMedia.push({ item, evaluation: res });
+      }
+      if (res.sparedByContext || res.sparedByAllowlist) {
+        perPlatform[item.platform].spared += 1;
       }
 
       if (config.filterComments) {
@@ -270,22 +400,79 @@ export default function App() {
             },
             config,
             activeCreators,
-            activeKeywords
+            activeKeywords,
+            allowlist
           );
           if (cRes.blocked) {
-            resolveHitCategory(cRes.matchedCreator, cRes.matchedKeywords);
+            perPlatform[item.platform].blocked += 1;
+            resolveHitCategory(
+              cRes.matchedCategory,
+              cRes.matchedCreator,
+              cRes.matchedKeywords
+            );
           }
         }
       }
     }
 
-    return { liveTodayCounts: counts, blockedMediaEntries: blockedMedia };
-  }, [config, activeCreators, activeKeywords]);
+    return {
+      liveTodayCounts: counts,
+      blockedMediaEntries: blockedMedia,
+      platformSummaryMap: perPlatform,
+    };
+  }, [allFeedItems, config, activeCreators, activeKeywords, allowlist]);
 
-  const showToast = (message: string, onUndo?: () => void) => {
-    const id = String(Date.now());
+  const platformStats = platformSummaryMap[activePlatform];
+
+  const platformSummaryList = useMemo<PlatformActivitySummary[]>(
+    () =>
+      PLATFORM_META.map((p) => ({
+        platform: p.id,
+        label: p.label,
+        domain: p.domain,
+        enabled: config.platforms[p.id],
+        blocked: platformSummaryMap[p.id].blocked,
+        spared: platformSummaryMap[p.id].spared,
+      })),
+    [config.platforms, platformSummaryMap]
+  );
+
+  const showToast = useCallback((message: string, onUndo?: () => void) => {
+    const cfg = configRef.current;
+    if (!onUndo && !cfg.showToastNotifications) {
+      return;
+    }
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToast({ id, message, undoLabel: onUndo ? 'Undo' : undefined, onUndo });
-  };
+  }, []);
+
+  const pushNotification = useCallback(
+    (entry: {
+      kind: NotificationKind;
+      title: string;
+      detail: string;
+      targetView?: AppView;
+      bypassMute?: boolean;
+    }) => {
+      const cfg = configRef.current;
+      if (!entry.bypassMute) {
+        if (!cfg.notificationsEnabled) return;
+        if (entry.kind === 'rule' && !cfg.notifyOnRuleUpdates) return;
+        if (entry.kind === 'subscription' && !cfg.notifyOnSubscriptionSync) return;
+      }
+      const next: NotificationItem = {
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: entry.kind,
+        title: entry.title,
+        detail: entry.detail,
+        timestamp: new Date().toISOString(),
+        read: false,
+        targetView: entry.targetView,
+      };
+      setNotifications((prev) => [next, ...prev].slice(0, MAX_NOTIFICATIONS));
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -293,8 +480,186 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Live update checker for starter rules, enabled community lists, and remote subscription URLs
+  const handleCheckLiveUpdates = useCallback(
+    async (trigger: 'manual' | 'scheduled' = 'manual') => {
+      if (checkingRef.current) return;
+      checkingRef.current = true;
+      setCheckingUpdates(true);
+
+      const startedAt = Date.now();
+      const today = new Date().toISOString().split('T')[0];
+
+      try {
+        const currentSubs = subscriptionsRef.current;
+        let syncedRemoteCount = 0;
+        let failedRemoteCount = 0;
+        let addedFromRemote = 0;
+
+        const updatedSubs = await Promise.all(
+          currentSubs.map(async (sub) => {
+            if (!sub.enabled) return sub;
+
+            const isFetchableRemote =
+              /^https?:\/\//i.test(sub.url) && !sub.url.includes('lists.chudblock.org');
+
+            if (!isFetchableRemote) {
+              return { ...sub, lastUpdated: today };
+            }
+
+            try {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 4500);
+              const res = await fetch(sub.url, { signal: controller.signal });
+              clearTimeout(timer);
+              if (res.ok) {
+                const raw = await res.text();
+                const parsed = parseImportedList(raw);
+                if (parsed.creators.length > 0 || parsed.keywords.length > 0) {
+                  syncedRemoteCount += 1;
+                  const prevTotal = sub.creators.length + sub.keywords.length;
+                  const nextTotal = parsed.creators.length + parsed.keywords.length;
+                  addedFromRemote += Math.max(0, nextTotal - prevTotal);
+                  return {
+                    ...sub,
+                    creators: parsed.creators,
+                    keywords: parsed.keywords,
+                    lastUpdated: today,
+                  };
+                }
+              }
+              failedRemoteCount += 1;
+            } catch {
+              failedRemoteCount += 1;
+            }
+            return { ...sub, lastUpdated: today };
+          })
+        );
+
+        // Brief minimum settle for manual clicks so the refresh indicator feels tactile
+        const elapsed = Date.now() - startedAt;
+        if (trigger === 'manual' && elapsed < 360) {
+          await new Promise((resolve) => setTimeout(resolve, 360 - elapsed));
+        }
+
+        setSubscriptions(updatedSubs);
+
+        const enabledSubCount = updatedSubs.filter((s) => s.enabled).length;
+        const activeBaseCreators = creatorsRef.current.filter((c) => !c.muted).length;
+        const activeBaseKeywords = keywordsRef.current.filter((k) => !k.muted).length;
+
+        const nowIso = new Date().toISOString();
+        setLastCheckedAt(nowIso);
+
+        let title = 'Blocklists verified';
+        let detail = `${activeBaseCreators} creators, ${activeBaseKeywords} keywords, and ${enabledSubCount} active ${
+          enabledSubCount === 1 ? 'list' : 'lists'
+        } up to date.`;
+        let kind: NotificationKind = 'update';
+
+        if (syncedRemoteCount > 0) {
+          title =
+            addedFromRemote > 0
+              ? `Synced ${addedFromRemote} new ${addedFromRemote === 1 ? 'rule' : 'rules'}`
+              : 'Community subscriptions synced';
+          detail = `Refreshed ${syncedRemoteCount} remote ${
+            syncedRemoteCount === 1 ? 'list' : 'lists'
+          } and verified local blocklists.`;
+          kind = 'subscription';
+        } else if (failedRemoteCount > 0) {
+          title = 'Local lists verified (remote unreachable)';
+          detail = `Could not reach ${failedRemoteCount} custom URL${
+            failedRemoteCount === 1 ? '' : 's'
+          }. Local rules remain active.`;
+          kind = 'warning';
+        }
+
+        setLastUpdateSummary(detail);
+
+        pushNotification({
+          kind,
+          title,
+          detail,
+          targetView: 'settings',
+          bypassMute: trigger === 'manual',
+        });
+
+        if (trigger === 'manual' || configRef.current.showToastNotifications) {
+          showToast(title);
+        }
+      } finally {
+        checkingRef.current = false;
+        setCheckingUpdates(false);
+      }
+    },
+    [pushNotification, showToast]
+  );
+
+  // Automatic live update scheduler
+  useEffect(() => {
+    if (!config.liveUpdatesEnabled || config.liveUpdateIntervalMinutes <= 0) {
+      return;
+    }
+
+    const intervalMs = config.liveUpdateIntervalMinutes * 60_000;
+    const lastTs = lastCheckedAt ? Date.parse(lastCheckedAt) : 0;
+    const now = Date.now();
+    const elapsed = Number.isNaN(lastTs) || lastTs <= 0 ? intervalMs : now - lastTs;
+    const delayMs = elapsed >= intervalMs ? 1500 : Math.max(1500, intervalMs - elapsed);
+
+    const timer = setTimeout(() => {
+      void handleCheckLiveUpdates('scheduled');
+    }, delayMs);
+
+    return () => clearTimeout(timer);
+  }, [
+    config.liveUpdatesEnabled,
+    config.liveUpdateIntervalMinutes,
+    lastCheckedAt,
+    handleCheckLiveUpdates,
+  ]);
+
+  const handleMarkNotificationRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, read: true } : item))
+    );
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+  };
+
+  const handleClearNotifications = () => {
+    setNotifications([]);
+  };
+
+  const handleSelectNotification = (item: NotificationItem) => {
+    if (item.targetView) {
+      setActiveView(item.targetView);
+    }
+  };
+
   const handleUpdateConfig = (patch: Partial<ChudBlockConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }));
+    setConfig((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.categoryToggles) {
+        next.blockFarLeftExtremists = patch.categoryToggles.farLeft !== false;
+      } else if (typeof patch.blockFarLeftExtremists === 'boolean') {
+        next.categoryToggles = {
+          ...prev.categoryToggles,
+          farLeft: patch.blockFarLeftExtremists,
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleToggleMasterPower = () => {
+    const nextEnabled = !config.enabled;
+    if (config.soundEnabled) {
+      playTactileToggleSound(nextEnabled);
+    }
+    handleUpdateConfig({ enabled: nextEnabled });
   };
 
   const handleTogglePlatform = (platform: Platform) => {
@@ -304,13 +669,111 @@ export default function App() {
     }));
   };
 
+  const handleToggleCategory = (category: FilterCategoryKey) => {
+    setConfig((prev) => {
+      const nextVal = !(prev.categoryToggles[category] !== false);
+      const nextToggles = { ...prev.categoryToggles, [category]: nextVal };
+      return {
+        ...prev,
+        blockFarLeftExtremists: nextToggles.farLeft,
+        categoryToggles: nextToggles,
+      };
+    });
+  };
+
+  const handleSetAllCategories = (enabled: boolean) => {
+    const prevToggles = { ...config.categoryToggles };
+    const nextToggles: Record<FilterCategoryKey, boolean> = {
+      commentary: enabled,
+      rageBait: enabled,
+      farRight: enabled,
+      farLeft: enabled,
+      manosphere: enabled,
+    };
+    setConfig((prev) => ({
+      ...prev,
+      blockFarLeftExtremists: enabled,
+      categoryToggles: nextToggles,
+    }));
+    showToast(enabled ? 'Enabled all categories' : 'Disabled starter categories', () => {
+      setConfig((prev) => ({
+        ...prev,
+        blockFarLeftExtremists: prevToggles.farLeft !== false,
+        categoryToggles: prevToggles,
+      }));
+    });
+  };
+
+  const handleApplyCategoryPreset = (preset: 'all' | 'extremists') => {
+    const prevToggles = { ...config.categoryToggles };
+    const nextToggles: Record<FilterCategoryKey, boolean> =
+      preset === 'all'
+        ? {
+            commentary: true,
+            rageBait: true,
+            farRight: true,
+            farLeft: true,
+            manosphere: true,
+          }
+        : {
+            commentary: false,
+            rageBait: false,
+            farRight: true,
+            farLeft: true,
+            manosphere: false,
+          };
+    setConfig((prev) => ({
+      ...prev,
+      blockFarLeftExtremists: nextToggles.farLeft,
+      categoryToggles: nextToggles,
+    }));
+    showToast(
+      preset === 'all' ? 'All categories enabled' : 'Extremists only preset active',
+      () => {
+        setConfig((prev) => ({
+          ...prev,
+          blockFarLeftExtremists: prevToggles.farLeft !== false,
+          categoryToggles: prevToggles,
+        }));
+      }
+    );
+  };
+
+  const handleAddCustomUrlItem = (item: FeedItem) => {
+    setCustomItems((prev) => [item, ...prev]);
+    setActivePlatform(item.platform);
+    showToast(`Added ${item.authorName} from URL`, () => {
+      setCustomItems((prev) => prev.filter((x) => x.id !== item.id));
+    });
+  };
+
+  const handleRemoveCustomItem = (id: string) => {
+    const target = customItems.find((x) => x.id === id);
+    if (!target) return;
+    setCustomItems((prev) => prev.filter((x) => x.id !== id));
+    showToast(`Removed "${target.title}"`, () => {
+      setCustomItems((prev) => [target, ...prev]);
+    });
+  };
+
   const handleBlockCreator = (
     handle: string,
     displayName: string,
     platform: Platform
   ) => {
     const norm = normalizeHandle(handle);
-    if (activeCreators.some((c) => normalizeHandle(c.handle) === norm)) {
+    const existingMuted = baseCreators.find(
+      (c) => normalizeHandle(c.handle) === norm && c.muted
+    );
+    if (existingMuted) {
+      setBaseCreators((prev) =>
+        prev.map((c) => (c.id === existingMuted.id ? { ...c, muted: false } : c))
+      );
+      showToast(`Re-enabled ${handle}`);
+      return;
+    }
+
+    if (activeCreators.some((c) => !c.muted && normalizeHandle(c.handle) === norm)) {
       showToast(`${handle} is already blocked.`);
       return;
     }
@@ -325,9 +788,23 @@ export default function App() {
       addedAt: new Date().toISOString().split('T')[0],
     };
 
+    const prevAllow = allowlist.find((a) => normalizeHandle(a.handle) === norm);
+    if (prevAllow) {
+      setAllowlist((prev) => prev.filter((a) => a.id !== prevAllow.id));
+    }
+
     setBaseCreators((prev) => [newEntry, ...prev]);
-    showToast(`Blocked ${handle} locally`, () => {
+    pushNotification({
+      kind: 'rule',
+      title: `Blocked ${handle}`,
+      detail: `Added ${displayName} to your local blocklist on ${platform}.`,
+      targetView: 'settings',
+    });
+    showToast(`Blocked ${handle}`, () => {
       setBaseCreators((prev) => prev.filter((c) => c.id !== newEntry.id));
+      if (prevAllow) {
+        setAllowlist((prev) => [prevAllow, ...prev]);
+      }
     });
   };
 
@@ -336,13 +813,18 @@ export default function App() {
     const removed = baseCreators.find((c) => normalizeHandle(c.handle) === norm);
     if (removed) {
       setBaseCreators((prev) => prev.filter((c) => c.id !== removed.id));
+      pushNotification({
+        kind: 'rule',
+        title: `Unblocked ${handle}`,
+        detail: `${removed.displayName} was removed from your active blocklist.`,
+        targetView: 'settings',
+      });
       showToast(`Unblocked ${handle}`, () => {
         setBaseCreators((prev) => [removed, ...prev]);
       });
       return;
     }
 
-    // If it came from a community subscription, disable that subscription or notify
     const fromSub = subscriptions.find(
       (s) => s.enabled && s.creators.some((c) => normalizeHandle(c.handle) === norm)
     );
@@ -350,12 +832,154 @@ export default function App() {
       setSubscriptions((prev) =>
         prev.map((s) => (s.id === fromSub.id ? { ...s, enabled: false } : s))
       );
-      showToast(`Disabled "${fromSub.name}" to unblock ${handle}`, () => {
+      pushNotification({
+        kind: 'subscription',
+        title: `Disabled "${fromSub.name}"`,
+        detail: `Paused subscription containing ${handle}.`,
+        targetView: 'settings',
+      });
+      showToast(`Disabled "${fromSub.name}"`, () => {
         setSubscriptions((prev) =>
           prev.map((s) => (s.id === fromSub.id ? { ...s, enabled: true } : s))
         );
       });
     }
+  };
+
+  const handleAllowChannel = (
+    handle: string,
+    displayName: string,
+    platform: Platform | 'all'
+  ) => {
+    const clean = handle.trim();
+    if (!clean) return;
+    const norm = normalizeHandle(clean);
+    if (allowlist.some((a) => normalizeHandle(a.handle) === norm)) {
+      showToast(`${clean} is already allowlisted.`);
+      return;
+    }
+
+    const entry: AllowlistedChannel = {
+      id: `allow-${Date.now()}`,
+      handle: clean,
+      displayName: displayName || clean.replace(/^(@|u\/)/, ''),
+      platforms: platform === 'all' ? [] : [platform],
+      addedAt: new Date().toISOString().split('T')[0],
+    };
+
+    setAllowlist((prev) => [entry, ...prev]);
+    pushNotification({
+      kind: 'rule',
+      title: `Allowlisted ${clean}`,
+      detail: 'Protected from keyword and starter blocklist rules.',
+      targetView: 'settings',
+    });
+    showToast(`Allowlisted ${clean}`, () => {
+      setAllowlist((prev) => prev.filter((a) => a.id !== entry.id));
+    });
+  };
+
+  const handleRemoveAllowlist = (id: string) => {
+    const target = allowlist.find((a) => a.id === id);
+    if (!target) return;
+    setAllowlist((prev) => prev.filter((a) => a.id !== id));
+    showToast(`Removed ${target.handle} from allowlist`, () => {
+      setAllowlist((prev) => [target, ...prev]);
+    });
+  };
+
+  const handleToggleMuteCreator = (id: string) => {
+    const target = baseCreators.find((c) => c.id === id);
+    if (!target) return;
+    const nextMuted = !target.muted;
+    setBaseCreators((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, muted: nextMuted } : c))
+    );
+    showToast(
+      nextMuted ? `Muted ${target.handle}` : `Unmuted ${target.handle}`,
+      () => {
+        setBaseCreators((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, muted: !nextMuted } : c))
+        );
+      }
+    );
+  };
+
+  const handleBulkMuteCreators = (ids: string[], muted: boolean) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const snapshot = baseCreators.map((c) => ({ ...c }));
+    const changed = baseCreators.filter(
+      (c) => idSet.has(c.id) && Boolean(c.muted) !== muted
+    ).length;
+    if (changed === 0) {
+      showToast(muted ? 'Already muted.' : 'Already active.');
+      return;
+    }
+    setBaseCreators((prev) =>
+      prev.map((c) => (idSet.has(c.id) ? { ...c, muted } : c))
+    );
+    showToast(
+      muted
+        ? `Muted ${changed} ${changed === 1 ? 'creator' : 'creators'}`
+        : `Unmuted ${changed} ${changed === 1 ? 'creator' : 'creators'}`,
+      () => setBaseCreators(snapshot)
+    );
+  };
+
+  const handleToggleMuteKeyword = (id: string) => {
+    const target = baseKeywords.find((k) => k.id === id);
+    if (!target) return;
+    const nextMuted = !target.muted;
+    setBaseKeywords((prev) =>
+      prev.map((k) => (k.id === id ? { ...k, muted: nextMuted } : k))
+    );
+    showToast(
+      nextMuted ? `Muted "${target.phrase}"` : `Unmuted "${target.phrase}"`,
+      () => {
+        setBaseKeywords((prev) =>
+          prev.map((k) => (k.id === id ? { ...k, muted: !nextMuted } : k))
+        );
+      }
+    );
+  };
+
+  const handleBulkMuteKeywords = (ids: string[], muted: boolean) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const snapshot = baseKeywords.map((k) => ({ ...k }));
+    const changed = baseKeywords.filter(
+      (k) => idSet.has(k.id) && Boolean(k.muted) !== muted
+    ).length;
+    if (changed === 0) {
+      showToast(muted ? 'Already muted.' : 'Already active.');
+      return;
+    }
+    setBaseKeywords((prev) =>
+      prev.map((k) => (idSet.has(k.id) ? { ...k, muted } : k))
+    );
+    showToast(
+      muted
+        ? `Muted ${changed} ${changed === 1 ? 'keyword' : 'keywords'}`
+        : `Unmuted ${changed} ${changed === 1 ? 'keyword' : 'keywords'}`,
+      () => setBaseKeywords(snapshot)
+    );
+  };
+
+  const handleUnmuteAll = () => {
+    const prevCreators = baseCreators.map((c) => ({ ...c }));
+    const prevKeywords = baseKeywords.map((k) => ({ ...k }));
+    const totalMuted =
+      prevCreators.filter((c) => c.muted).length +
+      prevKeywords.filter((k) => k.muted).length;
+    if (totalMuted === 0) return;
+
+    setBaseCreators((prev) => prev.map((c) => ({ ...c, muted: false })));
+    setBaseKeywords((prev) => prev.map((k) => ({ ...k, muted: false })));
+    showToast(`Unmuted ${totalMuted} rules`, () => {
+      setBaseCreators(prevCreators);
+      setBaseKeywords(prevKeywords);
+    });
   };
 
   const handleAddKeyword = (
@@ -366,7 +990,7 @@ export default function App() {
     const clean = phrase.trim();
     if (!clean) return;
     if (activeKeywords.some((k) => k.phrase.toLowerCase() === clean.toLowerCase())) {
-      showToast(`"${clean}" is already in your keyword list.`);
+      showToast(`"${clean}" is already listed.`);
       return;
     }
     const entry: KeywordRule = {
@@ -377,7 +1001,13 @@ export default function App() {
       source: 'user',
     };
     setBaseKeywords((prev) => [entry, ...prev]);
-    showToast(`Added keyword "${clean}"`, () => {
+    pushNotification({
+      kind: 'rule',
+      title: `Added keyword "${clean}"`,
+      detail: `Active across enabled feeds (weight ${weight}).`,
+      targetView: 'settings',
+    });
+    showToast(`Added "${clean}"`, () => {
       setBaseKeywords((prev) => prev.filter((k) => k.id !== entry.id));
     });
   };
@@ -400,7 +1030,7 @@ export default function App() {
         setBaseCreators((prev) => [inBase, ...prev]);
       });
     } else {
-      showToast('Disable its community subscription under Subscriptions to remove this rule.');
+      showToast('Disable its subscription to remove this rule.');
     }
   };
 
@@ -408,18 +1038,27 @@ export default function App() {
     const inBase = baseKeywords.find((k) => k.id === id);
     if (inBase) {
       setBaseKeywords((prev) => prev.filter((k) => k.id !== id));
-      showToast(`Removed keyword "${inBase.phrase}"`, () => {
+      showToast(`Removed "${inBase.phrase}"`, () => {
         setBaseKeywords((prev) => [inBase, ...prev]);
       });
     } else {
-      showToast('Disable its community subscription under Subscriptions to remove this rule.');
+      showToast('Disable its subscription to remove this rule.');
     }
   };
 
   const handleToggleSubscription = (id: string) => {
+    const target = subscriptions.find((s) => s.id === id);
     setSubscriptions((prev) =>
       prev.map((sub) => (sub.id === id ? { ...sub, enabled: !sub.enabled } : sub))
     );
+    if (target) {
+      pushNotification({
+        kind: 'subscription',
+        title: !target.enabled ? `Enabled "${target.name}"` : `Paused "${target.name}"`,
+        detail: `${target.creators.length} creators and ${target.keywords.length} keywords.`,
+        targetView: 'settings',
+      });
+    }
   };
 
   const handleAddCustomSubscription = (
@@ -440,75 +1079,186 @@ export default function App() {
       keywords: parsedKeywords,
     };
     setSubscriptions((prev) => [next, ...prev]);
+    pushNotification({
+      kind: 'subscription',
+      title: `Subscribed to "${name}"`,
+      detail: `Added ${parsedCreators.length} creators and ${parsedKeywords.length} keywords.`,
+      targetView: 'settings',
+    });
     showToast(`Subscribed to "${name}"`);
   };
 
-  const handleRefreshSubscriptions = () => {
-    const today = new Date().toISOString().split('T')[0];
-    setSubscriptions((prev) => prev.map((s) => ({ ...s, lastUpdated: today })));
-    showToast('Checked community subscriptions locally');
+  const handleRestoreBackup = (rawJson: string): { ok: boolean; error?: string } => {
+    const result = parseProfileBackup(rawJson, DEFAULT_CONFIG, COMMUNITY_SUBSCRIPTIONS);
+    if (!result.ok) {
+      return { ok: false, error: result.error };
+    }
+
+    const prevSnapshot: PersistedState = {
+      config,
+      creators: baseCreators,
+      keywords: baseKeywords,
+      allowlist,
+      subscriptions,
+      customItems,
+    };
+
+    setConfig(result.data.config);
+    setBaseCreators(result.data.creators);
+    setBaseKeywords(result.data.keywords);
+    setAllowlist(result.data.allowlist);
+    setSubscriptions(result.data.subscriptions);
+
+    pushNotification({
+      kind: 'update',
+      title: 'Profile backup restored',
+      detail: `Loaded ${result.data.creators.length} creators and ${result.data.keywords.length} keywords from JSON.`,
+      targetView: 'settings',
+    });
+
+    showToast(
+      `Restored ${result.data.creators.length} creators and ${result.data.keywords.length} keywords`,
+      () => {
+        setConfig(prevSnapshot.config);
+        setBaseCreators(prevSnapshot.creators);
+        setBaseKeywords(prevSnapshot.keywords);
+        setAllowlist(prevSnapshot.allowlist);
+        setSubscriptions(prevSnapshot.subscriptions);
+      }
+    );
+    return { ok: true };
   };
 
   const handleResetDefaults = () => {
+    const prevSnapshot: PersistedState = {
+      config,
+      creators: baseCreators,
+      keywords: baseKeywords,
+      allowlist,
+      subscriptions,
+      customItems,
+    };
     setConfig(DEFAULT_CONFIG);
     setBaseCreators(STARTER_CREATORS);
     setBaseKeywords(STARTER_KEYWORDS);
+    setAllowlist(STARTER_ALLOWLIST);
     setSubscriptions(COMMUNITY_SUBSCRIPTIONS);
-    showToast('Restored default ChudBlock starter settings');
+    setCustomItems([]);
+    pushNotification({
+      kind: 'update',
+      title: 'Restored default settings',
+      detail: 'Reset categories, starter blocklists, and update preferences.',
+      targetView: 'settings',
+      bypassMute: true,
+    });
+    showToast('Restored default settings', () => {
+      setConfig(prevSnapshot.config);
+      setBaseCreators(prevSnapshot.creators);
+      setBaseKeywords(prevSnapshot.keywords);
+      setAllowlist(prevSnapshot.allowlist);
+      setSubscriptions(prevSnapshot.subscriptions);
+      setCustomItems(prevSnapshot.customItems || []);
+    });
   };
 
-  const handleHeaderDownload = async () => {
-    setZipBusy(true);
-    try {
-      await downloadExtensionZip(config, activeCreators, activeKeywords, subscriptions);
-      showToast('Downloaded chudblock-mv3-extension.zip');
-    } finally {
-      setZipBusy(false);
-    }
+  const handleOpenInFeed = (platform: Platform) => {
+    setActivePlatform(platform);
+    setActiveView('feed');
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
   };
 
   const navItems: { id: AppView; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
-  ];
-
-  const mobileNavItems: { id: AppView; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'feed', label: 'Feed' },
+    { id: 'media', label: 'Media' },
+    { id: 'activity', label: 'Activity' },
     { id: 'settings', label: 'Settings' },
   ];
 
+  const viewTransition = prefersReducedMotion
+    ? { duration: 0.01 }
+    : { duration: 0.16, ease: TACTICAL_EASE };
+
   return (
-    <div className="min-h-screen bg-[#0C0E0D] text-[#E6EAE4] flex flex-col">
-      {/* Top Bar Contract: Exactly 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-40 border-b border-[#242A25] bg-[#0C0E0D] overflow-hidden">
-        {/* Full-width background banner image + dark readability overlay */}
-        <img
-          src={BANNER_PATH}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-[center_35%]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0E0D]/72 via-[#0C0E0D]/62 to-[#0C0E0D]/88"
-        />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#09090B] text-zinc-100 flex flex-col">
+        {/* Translucent Carbon Sticky Top Bar */}
+        <header className="sticky top-0 z-40 w-full max-w-full border-b border-white/[0.08] bg-[#09090B]/80 backdrop-blur-md">
+          <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => setActiveView('feed')}
+              className="text-left whitespace-nowrap shrink-0"
+            >
+              <span className="font-display text-[17px] font-semibold tracking-tight text-white">
+                ChudBlock
+              </span>
+            </button>
 
-        <div className="relative z-10 max-w-[1320px] mx-auto px-4 sm:px-6 h-[112px] sm:h-[120px] flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => setActiveView('dashboard')}
-            className="text-left whitespace-nowrap shrink-0"
-          >
-            <span className="font-display text-2xl font-bold tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-              ChudBlock
-            </span>
-          </button>
+            <nav
+              aria-label="Primary sections"
+              className="hidden md:flex items-center gap-7 text-[13px] font-medium h-full"
+            >
+              {navItems.map((item) => {
+                const active = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveView(item.id)}
+                    className={`relative h-full inline-flex items-center transition-colors whitespace-nowrap shrink-0 ${
+                      active ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {active && (
+                      <motion.span
+                        layoutId="top-nav-active-bar"
+                        transition={prefersReducedMotion ? { duration: 0.01 } : TACTICAL_SPRING}
+                        className="absolute bottom-0 inset-x-0 h-[1.5px] bg-white"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-          {/* Zone 2: Clean Single-Line Nav Links */}
+            <div className="flex items-center gap-3 shrink-0">
+              <NotificationCenter
+                notifications={notifications}
+                notificationsEnabled={config.notificationsEnabled}
+                liveUpdatesEnabled={config.liveUpdatesEnabled}
+                checkingUpdates={checkingUpdates}
+                lastCheckedAt={lastCheckedAt}
+                onCheckNow={() => void handleCheckLiveUpdates('manual')}
+                onMarkRead={handleMarkNotificationRead}
+                onMarkAllRead={handleMarkAllNotificationsRead}
+                onClearAll={handleClearNotifications}
+                onSelectNotification={handleSelectNotification}
+                onOpenSettings={() => setActiveView('settings')}
+              />
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`hidden sm:inline text-xs font-medium transition-colors ${
+                    config.enabled ? 'text-emerald-400' : 'text-zinc-500'
+                  }`}
+                >
+                  {config.enabled ? 'Active' : 'Paused'}
+                </span>
+                <TactileSwitch
+                  checked={config.enabled}
+                  onChange={handleToggleMasterPower}
+                  ariaLabel={config.enabled ? 'Pause ChudBlock' : 'Enable ChudBlock'}
+                  size="md"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile 4-Column Full-Width Navigation (Zero Clipping) */}
           <nav
-            aria-label="Primary sections"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            aria-label="Mobile sections"
+            className="md:hidden w-full border-t border-white/[0.06] grid grid-cols-4 text-xs font-medium"
           >
             {navItems.map((item) => {
               const active = activeView === item.id;
@@ -517,191 +1267,233 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveView(item.id)}
-                  className={`py-1 transition-colors whitespace-nowrap shrink-0 border-b-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-                    active
-                      ? 'text-white border-[#95B55E]'
-                      : 'text-[#DCE3DA] border-transparent hover:text-white'
+                  className={`relative py-2.5 text-center transition-colors ${
+                    active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   {item.label}
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-nav-active-bar"
+                      transition={prefersReducedMotion ? { duration: 0.01 } : TACTICAL_SPRING}
+                      className="absolute bottom-0 inset-x-3 h-[1.5px] bg-white"
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
+        </header>
 
-          {/* Zone 3: Settings Action */}
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveView('settings')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
-                activeView === 'settings'
-                  ? 'bg-[#7E9A4E] text-[#0C0E0D] border-[#95B55E]'
-                  : 'bg-[#141715]/90 text-white border-[#343E35] hover:border-[#7E9A4E]'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Settings</span>
-            </button>
-          </div>
-        </div>
+        {/* Main Content */}
+        <main className="flex-1 max-w-[1200px] w-full max-w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 min-w-0">
+          <AnimatePresence mode="wait" initial={false}>
+            {activeView === 'feed' && (
+              <motion.div
+                key="view-feed"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={viewTransition}
+                className="flex flex-col lg:flex-row gap-8 items-start w-full max-w-full min-w-0"
+              >
+                <FeedSimulator
+                  activePlatform={activePlatform}
+                  onSelectPlatform={setActivePlatform}
+                  feedItems={allFeedItems}
+                  config={config}
+                  creators={activeCreators}
+                  keywords={activeKeywords}
+                  allowlist={allowlist}
+                  onAddCustomItem={handleAddCustomUrlItem}
+                  onRemoveCustomItem={handleRemoveCustomItem}
+                  onBlockCreator={handleBlockCreator}
+                  onUnblockCreator={handleUnblockCreator}
+                  onAllowChannel={handleAllowChannel}
+                  onAddKeyword={(phrase) => handleAddKeyword(phrase, 2, 'Context Menu')}
+                  onSetDisplayMode={(displayMode) => handleUpdateConfig({ displayMode })}
+                  onNotify={(msg) => showToast(msg)}
+                />
 
-        {/* Mobile Navigation Strip (visible only below md) */}
-        <div className="relative z-10 md:hidden border-t border-white/10 px-4 py-2 flex items-center gap-4 overflow-x-auto text-xs font-medium">
-          {mobileNavItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveView(item.id)}
-              className={`whitespace-nowrap shrink-0 py-1 ${
-                activeView === item.id ? 'text-[#B9DC7D]' : 'text-[#D0D8CE]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </header>
+                <ExtensionPopup
+                  config={config}
+                  activePlatform={activePlatform}
+                  blockedOnPlatform={platformStats.blocked}
+                  totalRulesCount={activeNonMutedRuleCount}
+                  allowlistCount={allowlist.length}
+                  onUpdateConfig={handleUpdateConfig}
+                  onTogglePlatform={handleTogglePlatform}
+                  onToggleCategory={handleToggleCategory}
+                  onApplyCategoryPreset={handleApplyCategoryPreset}
+                  onQuickAdd={handleQuickAdd}
+                  onOpenBlocklists={() => setActiveView('settings')}
+                />
+              </motion.div>
+            )}
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-[1320px] w-full mx-auto px-4 sm:px-6 py-6">
-        {activeView === 'dashboard' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-[#222823]">
-              <h1 className="text-xl font-bold text-[#F3F6F1] tracking-tight">
-                ChudBlock Dashboard
-              </h1>
-              <p className="text-xs text-[#8D988C] tabular-nums">
-                Manifest V3 browser extension · {activeCreators.length} default creators · {activeKeywords.length} keywords
-              </p>
+            {activeView === 'media' && (
+              <motion.div
+                key="view-media"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={viewTransition}
+                className="w-full max-w-full min-w-0"
+              >
+                <BlockedMediaPanel
+                  blockedEntries={blockedMediaEntries}
+                  activePlatform={activePlatform}
+                  onOpenInFeed={handleOpenInFeed}
+                  onUnblockCreator={handleUnblockCreator}
+                  onAllowChannel={handleAllowChannel}
+                  onAddCustomItem={handleAddCustomUrlItem}
+                  onRemoveCustomItem={handleRemoveCustomItem}
+                  onNotify={(msg) => showToast(msg)}
+                />
+              </motion.div>
+            )}
+
+            {activeView === 'activity' && (
+              <motion.div
+                key="view-activity"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={viewTransition}
+                className="w-full max-w-full min-w-0"
+              >
+                <FilteredBreakdownChart
+                  liveTodayCounts={liveTodayCounts}
+                  extensionEnabled={config.enabled}
+                  categoryToggles={config.categoryToggles}
+                  platformSummary={platformSummaryList}
+                  onOpenPlatform={handleOpenInFeed}
+                />
+              </motion.div>
+            )}
+
+            {activeView === 'settings' && (
+              <motion.div
+                key="view-settings"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={viewTransition}
+                className="w-full max-w-full min-w-0"
+              >
+                <BlocklistStudio
+                  config={config}
+                  creators={activeCreators}
+                  keywords={activeKeywords}
+                  allowlist={allowlist}
+                  subscriptions={subscriptions}
+                  checkingUpdates={checkingUpdates}
+                  lastCheckedAt={lastCheckedAt}
+                  lastUpdateSummary={lastUpdateSummary}
+                  onCheckLiveUpdates={() => void handleCheckLiveUpdates('manual')}
+                  onUpdateConfig={handleUpdateConfig}
+                  onAddCreator={handleBlockCreator}
+                  onRemoveCreator={handleRemoveCreatorById}
+                  onToggleMuteCreator={handleToggleMuteCreator}
+                  onBulkMuteCreators={handleBulkMuteCreators}
+                  onAddKeyword={handleAddKeyword}
+                  onRemoveKeyword={handleRemoveKeywordById}
+                  onToggleMuteKeyword={handleToggleMuteKeyword}
+                  onBulkMuteKeywords={handleBulkMuteKeywords}
+                  onUnmuteAll={handleUnmuteAll}
+                  onAddAllowlist={handleAllowChannel}
+                  onRemoveAllowlist={handleRemoveAllowlist}
+                  onToggleCategory={handleToggleCategory}
+                  onSetAllCategories={handleSetAllCategories}
+                  onToggleSubscription={handleToggleSubscription}
+                  onAddCustomSubscription={handleAddCustomSubscription}
+                  onRestoreBackup={handleRestoreBackup}
+                  onResetDefaults={handleResetDefaults}
+                  onNotify={(msg) => showToast(msg)}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        {/* Minimal Footer */}
+        <footer className="border-t border-white/[0.06] mt-12 w-full">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+            <div className="tabular-nums">
+              ChudBlock · {activeNonMutedRuleCount} rules
+              {allowlist.length > 0 ? ` · ${allowlist.length} allowed` : ''}
             </div>
-
-            {/* Primary Split: Live Feed + Extension Popup */}
-            <div className="flex flex-col lg:flex-row gap-6 items-start">
-              <FeedSimulator
-                activePlatform={activePlatform}
-                onSelectPlatform={setActivePlatform}
-                feedItems={DASHBOARD_FEED_ITEMS}
-                config={config}
-                creators={activeCreators}
-                keywords={activeKeywords}
-                onBlockCreator={handleBlockCreator}
-                onUnblockCreator={handleUnblockCreator}
-                onAddKeyword={(phrase) => handleAddKeyword(phrase, 2, 'Context Menu')}
-                onResetDefaults={handleResetDefaults}
-                onNotify={(msg) => showToast(msg)}
-              />
-
-              <ExtensionPopup
-                config={config}
-                activePlatform={activePlatform}
-                blockedOnPlatform={platformStats.blocked}
-                sparedOnPlatform={platformStats.spared}
-                totalRulesCount={activeCreators.length + activeKeywords.length}
-                onUpdateConfig={handleUpdateConfig}
-                onTogglePlatform={handleTogglePlatform}
-                onQuickAdd={handleQuickAdd}
-                onOpenBlocklists={() => setActiveView('settings')}
-              />
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setActiveView('settings')}
+                className="hover:text-zinc-200 transition-colors"
+              >
+                Settings
+              </button>
+              <a
+                href="https://buymeacoffee.com/zhmurki"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-zinc-400 hover:text-amber-400 transition-colors whitespace-nowrap"
+              >
+                Buy me a coffee
+              </a>
             </div>
-
-            {/* Blocked Videos, Images & Clips Thumbnail Gallery */}
-            <BlockedMediaPanel
-              blockedEntries={blockedMediaEntries}
-              activePlatform={activePlatform}
-              onSelectPlatform={setActivePlatform}
-              onUnblockCreator={handleUnblockCreator}
-            />
-
-            {/* Local Extension Activity Breakdown Chart */}
-            <FilteredBreakdownChart
-              liveTodayCounts={liveTodayCounts}
-              extensionEnabled={config.enabled}
-              farLeftEnabled={config.blockFarLeftExtremists}
-            />
           </div>
-        )}
+        </footer>
 
-        {activeView === 'settings' && (
-          <BlocklistStudio
-            config={config}
-            creators={activeCreators}
-            keywords={activeKeywords}
-            subscriptions={subscriptions}
-            onAddCreator={handleBlockCreator}
-            onRemoveCreator={handleRemoveCreatorById}
-            onAddKeyword={handleAddKeyword}
-            onRemoveKeyword={handleRemoveKeywordById}
-            onToggleSubscription={handleToggleSubscription}
-            onAddCustomSubscription={handleAddCustomSubscription}
-            onRefreshSubscriptions={handleRefreshSubscriptions}
-            onToggleFarLeft={() =>
-              handleUpdateConfig({
-                blockFarLeftExtremists: !config.blockFarLeftExtremists,
-              })
-            }
-            onDownloadExtensionZip={handleHeaderDownload}
-            zipBusy={zipBusy}
-            onNotify={(msg) => showToast(msg)}
-          />
-        )}
-      </main>
-
-      {/* Quiet Footer */}
-      <footer className="border-t border-[#1E241F] mt-12">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#798478]">
-          <div>ChudBlock · Manifest V3 · Privacy-first local processing</div>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setActiveView('settings')}
-              className="hover:text-[#D5DDD3] transition-colors"
+        {/* Spring Undo Toast */}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              role="status"
+              aria-live="polite"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+              transition={prefersReducedMotion ? { duration: 0.01 } : TACTICAL_SPRING}
+              className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 rounded-lg border border-white/[0.1] bg-[#141417] text-xs text-zinc-100 shadow-2xl sm:max-w-sm overflow-hidden"
             >
-              Settings
-            </button>
-            <a
-              href="https://buymeacoffee.com/zhmurki"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#282F29] bg-[#141715] text-[#C5CEC3] hover:border-[#D99B26] hover:text-[#EAB348] transition-colors whitespace-nowrap"
-            >
-              Buy me a coffee
-            </a>
-          </div>
-        </div>
-      </footer>
-
-      {/* Undo Toast */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg border border-[#343E35] bg-[#161B17] text-xs text-[#EEF2EC] shadow-xl max-w-sm"
-        >
-          <span className="flex-1">{toast.message}</span>
-          {toast.onUndo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.onUndo?.();
-                setToast(null);
-              }}
-              className="inline-flex items-center gap-1 font-semibold text-[#95B55E] hover:text-[#B9DC7D] shrink-0"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-              <span>{toast.undoLabel}</span>
-            </button>
+              <div className="flex items-center gap-3 px-3.5 py-2.5">
+                <span className="flex-1 min-w-0 truncate">{toast.message}</span>
+                {toast.onUndo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toast.onUndo?.();
+                      setToast(null);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-white hover:text-emerald-400 shrink-0 transition-colors"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>{toast.undoLabel}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setToast(null)}
+                  className="text-zinc-500 hover:text-white shrink-0 transition-colors"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {!prefersReducedMotion && (
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: 5, ease: 'linear' }}
+                  style={{ transformOrigin: 'left center' }}
+                  className="h-[1.5px] bg-white/70"
+                />
+              )}
+            </motion.div>
           )}
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-[#859084] hover:text-white shrink-0"
-            aria-label="Dismiss notification"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-    </div>
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }
