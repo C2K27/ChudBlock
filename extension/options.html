@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChudBlock Settings</title>
+    <link rel="icon" type="image/png" href="icons/icon-48.png" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-wrap">
+          <img class="brand-icon" src="icons/icon-48.png" alt="ChudBlock icon" />
+          <div>
+            <h1 class="brand-title">ChudBlock</h1>
+            <p class="brand-sub">Extension Settings</p>
+          </div>
+        </div>
+        <nav class="nav-tabs" role="tablist">
+          <button type="button" class="nav-btn active" data-tab="general">General</button>
+          <button type="button" class="nav-btn" data-tab="rules">Rules</button>
+          <button type="button" class="nav-btn" data-tab="notifications">
+            <span>Notifications</span>
+            <span class="nav-badge" id="navUnreadBadge" hidden>0</span>
+          </button>
+          <button type="button" class="nav-btn" data-tab="backup">Backup</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="view active" id="view-general">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Updates</h2>
+              <p class="muted">Check blocklists and community subscriptions automatically.</p>
+            </div>
+            <button type="button" class="primary-btn" id="checkUpdatesBtn">Check now</button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Automatic live updates</div>
+              <div class="row-desc" id="lastCheckedMeta">All local blocklists are up to date.</div>
+            </div>
+            <button type="button" class="toggle" id="toggleLiveUpdates" aria-pressed="true"></button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Check interval</div>
+              <div class="row-desc">How often ChudBlock refreshes active lists in the background.</div>
+            </div>
+            <div class="segmented" id="intervalGroup">
+              <button type="button" class="seg-btn" data-interval="0">Off</button>
+              <button type="button" class="seg-btn" data-interval="15">15m</button>
+              <button type="button" class="seg-btn" data-interval="60">1h</button>
+              <button type="button" class="seg-btn" data-interval="360">6h</button>
+              <button type="button" class="seg-btn" data-interval="1440">24h</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Notifications</h2>
+              <p class="muted">Control update history and browser alert banners.</p>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Enable notifications</div>
+              <div class="row-desc">Record live update checks and rule changes.</div>
+            </div>
+            <button type="button" class="toggle" id="toggleNotifications" aria-pressed="true"></button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Browser toast notifications</div>
+              <div class="row-desc">Show a brief system notification when scheduled updates finish.</div>
+            </div>
+            <button type="button" class="toggle" id="toggleToastAlerts" aria-pressed="true"></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Filtering Behavior</h2>
+              <p class="muted">Control Context Shield, comments, and how blocked posts appear.</p>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Context Shield</div>
+              <div class="row-desc">Spare journalism, documentaries, fact-checks, and critique.</div>
+            </div>
+            <button type="button" class="toggle" id="toggleContextShield" aria-pressed="true"></button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Filter comment sections</div>
+              <div class="row-desc">Hide matched comments on YouTube and Reddit threads.</div>
+            </div>
+            <button type="button" class="toggle" id="toggleComments" aria-pressed="true"></button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="row-title">Replacement style</div>
+              <div class="row-desc">Choose how hidden posts render inside feeds.</div>
+            </div>
+            <div class="segmented" id="optionsModeGroup">
+              <button type="button" class="seg-btn" data-mode="collapsed">Collapse</button>
+              <button type="button" class="seg-btn" data-mode="remove">Hide</button>
+              <button type="button" class="seg-btn" data-mode="blur">Blur</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Categories</h2>
+              <p class="muted">Enable or disable starter rule groups independently.</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" class="ghost-btn" id="optPresetAll">All on</button>
+              <button type="button" class="ghost-btn" id="optPresetExtremists">Extremists only</button>
+            </div>
+          </div>
+          <div class="category-grid" id="optionsCategoryList"></div>
+        </div>
+
+        <div class="card danger-card">
+          <div class="setting-row no-border">
+            <div>
+              <div class="row-title">Reset extension defaults</div>
+              <div class="row-desc">Restore starter creators, keywords, and default settings.</div>
+            </div>
+            <button type="button" class="danger-btn" id="resetDefaultsBtn">Reset defaults</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-rules" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Add Rule</h2>
+              <p class="muted">Block a creator handle, filter a keyword phrase, or protect a channel in your allowlist.</p>
+            </div>
+          </div>
+          <form class="add-rule-form" id="addRuleForm">
+            <select id="ruleTypeSelect" class="select-input">
+              <option value="creator">Creator (@handle / u/user)</option>
+              <option value="keyword">Keyword phrase</option>
+              <option value="allowlist">Allowlist channel</option>
+            </select>
+            <input
+              type="text"
+              id="ruleValueInput"
+              class="text-input"
+              placeholder="Enter @handle, u/user, or phrase..."
+              autocomplete="off"
+            />
+            <button type="submit" class="primary-btn">Add</button>
+          </form>
+          <p class="status-msg" id="ruleStatusMsg" aria-live="polite"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="rules-tabs">
+              <button type="button" class="subtab-btn active" data-ruletab="creators">
+                Creators (<span id="countCreators">0</span>)
+              </button>
+              <button type="button" class="subtab-btn" data-ruletab="keywords">
+                Keywords (<span id="countKeywords">0</span>)
+              </button>
+              <button type="button" class="subtab-btn" data-ruletab="allowlist">
+                Allowlist (<span id="countAllowlist">0</span>)
+              </button>
+            </div>
+            <input
+              type="search"
+              id="ruleSearchInput"
+              class="search-input"
+              placeholder="Search rules..."
+            />
+          </div>
+          <div class="rule-list" id="ruleListContainer"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-notifications" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Notification History</h2>
+              <p class="muted">Recent live update checks and rule additions.</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" class="ghost-btn" id="notifCheckNowBtn">Check now</button>
+              <button type="button" class="ghost-btn" id="markReadBtn">Mark all read</button>
+              <button type="button" class="ghost-btn" id="clearNotifsBtn">Clear</button>
+            </div>
+          </div>
+          <div class="notif-list" id="notifList"></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-backup" hidden>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>JSON Profile Backup</h2>
+              <p class="muted">Compatible with the ChudBlock web control center (`chudblock-backup/v1`).</p>
+            </div>
+            <button type="button" class="primary-btn" id="exportBackupBtn">Download JSON</button>
+          </div>
+          <div class="backup-restore">
+            <label class="file-label">
+              <span>Import from .json file</span>
+              <input type="file" id="importFileInput" accept=".json,application/json" />
+            </label>
+            <textarea
+              id="importJsonText"
+              class="json-textarea"
+              rows="6"
+              placeholder="Or paste exported JSON backup here..."
+            ></textarea>
+            <div class="backup-actions">
+              <button type="button" class="ghost-btn" id="restoreJsonBtn">Restore pasted JSON</button>
+              <span class="status-msg" id="backupStatusMsg" aria-live="polite"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <span>ChudBlock runs 100% locally in your browser.</span>
+      <a href="https://buymeacoffee.com/zhmurki" target="_blank" rel="noopener noreferrer">
+        Support on Buy Me a Coffee
+      </a>
+    </footer>
+
+    <script src="options.js"></script>
+  </body>
+</html>

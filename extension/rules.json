@@ -1,0 +1,1444 @@
+{
+  "version": "1.0.0",
+  "config": {
+    "enabled": true,
+    "platforms": {
+      "youtube": true,
+      "x": true,
+      "reddit": true,
+      "tiktok": true
+    },
+    "displayMode": "collapsed",
+    "contextShieldEnabled": true,
+    "blockFarLeftExtremists": true,
+    "categoryToggles": {
+      "commentary": true,
+      "rageBait": true,
+      "farRight": true,
+      "farLeft": true,
+      "manosphere": true
+    },
+    "showInlineButtons": true,
+    "filterComments": true,
+    "syncProfileEnabled": true,
+    "soundEnabled": true,
+    "liveUpdatesEnabled": true,
+    "liveUpdateIntervalMinutes": 60,
+    "notificationsEnabled": true,
+    "notifyOnRuleUpdates": true,
+    "notifyOnSubscriptionSync": true,
+    "showToastNotifications": true
+  },
+  "exemptionPhrases": [
+    "debunk",
+    "debunking",
+    "debunked",
+    "fact check",
+    "fact-check",
+    "media literacy",
+    "explainer",
+    "documentary",
+    "investigates",
+    "investigation",
+    "research paper",
+    "study finds",
+    "journalism",
+    "critique",
+    "analysis of",
+    "how rage-bait",
+    "how algorithms profit",
+    "why outrage",
+    "satire",
+    "parody",
+    "essay:",
+    "report:",
+    "media watch",
+    "dissecting",
+    "breakdown of"
+  ],
+  "creators": [
+    {
+      "id": "sc-shapiro",
+      "handle": "@benshapiro",
+      "displayName": "Ben Shapiro",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-crowder",
+      "handle": "@scrowder",
+      "displayName": "Steven Crowder",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-mattwalsh",
+      "handle": "@mattwalshblog",
+      "displayName": "Matt Walsh",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-candace",
+      "handle": "@realcandaceo",
+      "displayName": "Candace Owens",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-tucker",
+      "handle": "@tuckercarlson",
+      "displayName": "Tucker Carlson",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-rogan",
+      "handle": "@joerogan",
+      "displayName": "Joe Rogan",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok",
+        "reddit"
+      ],
+      "category": "Right-Wing Podcast / Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-timpool",
+      "handle": "@timcast",
+      "displayName": "Tim Pool",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-rubin",
+      "handle": "@rubinreport",
+      "displayName": "Dave Rubin",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-megyn",
+      "handle": "@megynkelly",
+      "displayName": "Megyn Kelly",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-bongino",
+      "handle": "@dbongino",
+      "displayName": "Dan Bongino",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-benny",
+      "handle": "@bennyjohnson",
+      "displayName": "Benny Johnson",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-brettcooper",
+      "handle": "@imbrettcooper",
+      "displayName": "Brett Cooper",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-knowles",
+      "handle": "@michaeljknowles",
+      "displayName": "Michael Knowles",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-stuckey",
+      "handle": "@conservmillen",
+      "displayName": "Allie Beth Stuckey",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-kirk",
+      "handle": "@charliekirk11",
+      "displayName": "Charlie Kirk",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-tatum",
+      "handle": "@theofficertatum",
+      "displayName": "Brandon Tatum",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-hodgetwins",
+      "handle": "@hodgetwins",
+      "displayName": "Hodgetwins",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-ablogan",
+      "handle": "@anthonyblogan",
+      "displayName": "Anthony Brian Logan",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-klug",
+      "handle": "@jamesklug",
+      "displayName": "James Klug",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-blaire",
+      "handle": "@msblairewhite",
+      "displayName": "Blaire White",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-amala",
+      "handle": "@amalaekpunobi",
+      "displayName": "Amala Ekpunobi",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-beck",
+      "handle": "@glennbeck",
+      "displayName": "Glenn Beck",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-dsouza",
+      "handle": "@dineshdsouza",
+      "displayName": "Dinesh D'Souza",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-levin",
+      "handle": "@marklevinshow",
+      "displayName": "Mark Levin",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-prager",
+      "handle": "@prageru",
+      "displayName": "Dennis Prager",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-whitlock",
+      "handle": "@whitlockjason",
+      "displayName": "Jason Whitlock",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-willcain",
+      "handle": "@willcain",
+      "displayName": "Will Cain",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-ajw",
+      "handle": "@actualjustice",
+      "displayName": "ActualJusticeWarrior",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-hivemind",
+      "handle": "@liberalhivemind",
+      "displayName": "Liberal Hivemind",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-jpsears",
+      "handle": "@awakenwithjp",
+      "displayName": "JP Sears",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-vivek",
+      "handle": "@vivekgramaswamy",
+      "displayName": "Vivek Ramaswamy",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Right-Wing Commentary",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-theovon",
+      "handle": "@theovon",
+      "displayName": "Theo Von",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Right-Wing Podcast / Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-musk",
+      "handle": "@elonmusk",
+      "displayName": "Elon Musk",
+      "platforms": [
+        "x"
+      ],
+      "category": "Right-Wing Amplification",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-alexjones",
+      "handle": "@realalexjones",
+      "displayName": "Alex Jones",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-fuentes",
+      "handle": "@nickjfuentes",
+      "displayName": "Nick Fuentes",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok",
+        "reddit"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-loomer",
+      "handle": "@lauraloomer",
+      "displayName": "Laura Loomer",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-raichik",
+      "handle": "@libsoftiktok",
+      "displayName": "Chaya Raichik",
+      "platforms": [
+        "x",
+        "tiktok",
+        "youtube"
+      ],
+      "category": "Far-Right / Harassment",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-pjw",
+      "handle": "@prisonplanet",
+      "displayName": "Paul Joseph Watson",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-sargon",
+      "handle": "@sargon_of_akkad",
+      "displayName": "Sargon of Akkad",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Far-Right / Anti-Woke",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-southern",
+      "handle": "@lauren_southern",
+      "displayName": "Lauren Southern",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-molyneux",
+      "handle": "@stefanmolyneux",
+      "displayName": "Stefan Molyneux",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Far-Right / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-tate",
+      "handle": "@cobratate",
+      "displayName": "Andrew Tate",
+      "platforms": [
+        "x",
+        "tiktok",
+        "youtube"
+      ],
+      "category": "Manosphere / Hustle Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-adinross",
+      "handle": "@adinross",
+      "displayName": "Adin Ross",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Manosphere / Streamer Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-myron",
+      "handle": "@myrongainesx",
+      "displayName": "Myron Gaines",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Manosphere / Hustle Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-freshfit",
+      "handle": "@freshandfit",
+      "displayName": "Fresh & Fit",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Manosphere / Hustle Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-loganpaul",
+      "handle": "@loganpaul",
+      "displayName": "Logan Paul",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Grifter / Outrage Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-asmongold",
+      "handle": "@asmongoldtv",
+      "displayName": "Asmongold",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit",
+        "tiktok"
+      ],
+      "category": "Gaming / Reaction Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-asmongold-x",
+      "handle": "@asmongold",
+      "displayName": "Asmongold",
+      "platforms": [
+        "x",
+        "youtube",
+        "reddit",
+        "tiktok"
+      ],
+      "category": "Gaming / Reaction Grift",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-nerdrotic",
+      "handle": "@nerdrotic",
+      "displayName": "Nerdrotic",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-geeksandgamers",
+      "handle": "@geeksandgamers",
+      "displayName": "Geeks and Gamers",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-varadark",
+      "handle": "@varadark",
+      "displayName": "Vara Dark",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-meloniemac",
+      "handle": "@meloniemac",
+      "displayName": "Melonie Mac",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-starwarsgirl",
+      "handle": "@thatstarwarsgrl",
+      "displayName": "That Star Wars Girl",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-itsagundam",
+      "handle": "@itsagundam",
+      "displayName": "It'sAGundam",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-yellowflash",
+      "handle": "@yellowflashguy",
+      "displayName": "YellowFlash 2",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-quartering",
+      "handle": "@thequartering",
+      "displayName": "The Quartering",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-drinker",
+      "handle": "@thecriticaldrinker",
+      "displayName": "Critical Drinker",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-ryankinel",
+      "handle": "@ryankinel",
+      "displayName": "Ryan Kinel",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-midnightsedge",
+      "handle": "@midnightsedge",
+      "displayName": "Midnight's Edge",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-doomcock",
+      "handle": "@overlorddvd",
+      "displayName": "Doomcock",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-endymion",
+      "handle": "@endymiontv",
+      "displayName": "Endymion",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-syntheticman",
+      "handle": "@syntheticman",
+      "displayName": "Synthetic Man",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-shadiversity",
+      "handle": "@shadiversity",
+      "displayName": "Shadiversity",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-heelvsbabyface",
+      "handle": "@heelvsbabyface",
+      "displayName": "HeelvsBabyFace",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-clownfish",
+      "handle": "@clownfishtv",
+      "displayName": "Clownfish TV",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-herohei",
+      "handle": "@herohei",
+      "displayName": "Hero Hei",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-grummz",
+      "handle": "@grummz",
+      "displayName": "Grummz",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-hinkle",
+      "handle": "@jacksonhinklle",
+      "displayName": "Jackson Hinkle",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-infrared",
+      "handle": "@infraredshow",
+      "displayName": "Haz (Infrared)",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-maupin",
+      "handle": "@calebmaupin",
+      "displayName": "Caleb Maupin",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-badempanada",
+      "handle": "@badempanada",
+      "displayName": "BadEmpanada",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-jimmydore",
+      "handle": "@jimmydore",
+      "displayName": "Jimmy Dore",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-hasanabi",
+      "handle": "@hasanabi",
+      "displayName": "HasanAbi",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok",
+        "reddit"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-vaush",
+      "handle": "@vaushv",
+      "displayName": "Vaush",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-mikefrompa",
+      "handle": "@mikefrompa",
+      "displayName": "MikeFromPA",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-denims",
+      "handle": "@denimstv",
+      "displayName": "Denims",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-frogan",
+      "handle": "@fr0gan",
+      "displayName": "Frogan",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-grayzone",
+      "handle": "@thegrayzonenews",
+      "displayName": "The Grayzone",
+      "platforms": [
+        "youtube",
+        "x"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-blumenthal",
+      "handle": "@maxblumenthal",
+      "displayName": "Max Blumenthal",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-aaronmate",
+      "handle": "@aaronjmate",
+      "displayName": "Aaron Mate",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-medhurst",
+      "handle": "@richardmedhurst",
+      "displayName": "Richard Medhurst",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-galloway",
+      "handle": "@georgegalloway",
+      "displayName": "George Galloway",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-bjg",
+      "handle": "@briebriejoy",
+      "displayName": "Briahna Joy Gray",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Far-Left / Extremist",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-secondthought",
+      "handle": "@secondthought",
+      "displayName": "Second Thought",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-deprogram",
+      "handle": "@thedeprogram",
+      "displayName": "The Deprogram",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit",
+        "tiktok"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-hakim",
+      "handle": "@ya_hakim",
+      "displayName": "Hakim",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-yugopnik",
+      "handle": "@yugopnik",
+      "displayName": "Yugopnik",
+      "platforms": [
+        "youtube",
+        "x",
+        "reddit"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-haiphong",
+      "handle": "@dannyhaiphong",
+      "displayName": "Danny Haiphong",
+      "platforms": [
+        "youtube",
+        "x",
+        "tiktok"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-carlzha",
+      "handle": "@carlzha",
+      "displayName": "Carl Zha",
+      "platforms": [
+        "x",
+        "youtube"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-midwesternmarx",
+      "handle": "@midwesternmarx",
+      "displayName": "Midwestern Marx",
+      "platforms": [
+        "tiktok",
+        "youtube",
+        "x"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    },
+    {
+      "id": "sc-redstream",
+      "handle": "@redstreamnet",
+      "displayName": "Red Stream",
+      "platforms": [
+        "x",
+        "youtube",
+        "tiktok"
+      ],
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter",
+      "addedAt": "2026-12-13"
+    }
+  ],
+  "keywords": [
+    {
+      "id": "sk-1",
+      "phrase": "go woke go broke",
+      "weight": 2,
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter"
+    },
+    {
+      "id": "sk-2",
+      "phrase": "woke mob destroyed",
+      "weight": 2,
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter"
+    },
+    {
+      "id": "sk-3",
+      "phrase": "dei ruined",
+      "weight": 2,
+      "category": "Discriminatory Rage-Bait",
+      "source": "starter"
+    },
+    {
+      "id": "sk-4",
+      "phrase": "high value man",
+      "weight": 2,
+      "category": "Manosphere Grift",
+      "source": "starter"
+    },
+    {
+      "id": "sk-5",
+      "phrase": "forced diversity",
+      "weight": 2,
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter"
+    },
+    {
+      "id": "sk-6",
+      "phrase": "triggered snowflakes",
+      "weight": 2,
+      "category": "Harassment / Outrage",
+      "source": "starter"
+    },
+    {
+      "id": "sk-7",
+      "phrase": "beta males",
+      "weight": 2,
+      "category": "Manosphere Grift",
+      "source": "starter"
+    },
+    {
+      "id": "sk-8",
+      "phrase": "woke agenda",
+      "weight": 1,
+      "category": "Anti-Woke Rage-Bait",
+      "source": "starter"
+    },
+    {
+      "id": "sk-9",
+      "phrase": "feminist meltdown",
+      "weight": 2,
+      "category": "Harassment / Outrage",
+      "source": "starter"
+    },
+    {
+      "id": "sk-10",
+      "phrase": "go back to where you came from",
+      "weight": 3,
+      "category": "Hate Speech (Hard Block)",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-1",
+      "phrase": "guillotine the rich",
+      "weight": 3,
+      "category": "Far-Left / Violent Rhetoric (Hard Block)",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-2",
+      "phrase": "liberals get the bullet",
+      "weight": 3,
+      "category": "Far-Left / Violent Rhetoric (Hard Block)",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-3",
+      "phrase": "get the wall",
+      "weight": 3,
+      "category": "Far-Left / Violent Rhetoric (Hard Block)",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-4",
+      "phrase": "dox their address",
+      "weight": 3,
+      "category": "Far-Left / Violent Rhetoric (Hard Block)",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-5",
+      "phrase": "gulags were justified",
+      "weight": 2,
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-6",
+      "phrase": "critical support for the regime",
+      "weight": 2,
+      "category": "Tankie / Authoritarian Clips",
+      "source": "starter"
+    },
+    {
+      "id": "sk-fl-7",
+      "phrase": "reeducation camps are necessary",
+      "weight": 3,
+      "category": "Far-Left / Violent Rhetoric (Hard Block)",
+      "source": "starter"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "sub-gaming-grift",
+      "name": "Gaming Outrage & Culture-War Pack",
+      "description": "Filters repetitive anti-woke gaming clickbait channels and thumbnail tropes.",
+      "url": "https://lists.chudblock.org/community/gaming-outrage.json",
+      "enabled": true,
+      "lastUpdated": "2026-12-12",
+      "format": "chudblock-json",
+      "creators": [
+        {
+          "handle": "@pixelragebait",
+          "displayName": "Pixel Rage Daily",
+          "platforms": [
+            "youtube",
+            "x"
+          ],
+          "category": "Gaming Outrage"
+        },
+        {
+          "handle": "@consolewargrift",
+          "displayName": "Console War Grift",
+          "platforms": [
+            "youtube",
+            "tiktok"
+          ],
+          "category": "Gaming Outrage"
+        }
+      ],
+      "keywords": [
+        {
+          "phrase": "sweet baby inc conspiracy",
+          "weight": 2,
+          "category": "Gaming Outrage"
+        },
+        {
+          "phrase": "modern audiences flop",
+          "weight": 2,
+          "category": "Gaming Outrage"
+        }
+      ]
+    },
+    {
+      "id": "sub-reply-bots",
+      "name": "X Engagement-Bait & Reply Farm Shield",
+      "description": "Hides verified rage-farming accounts built to provoke quote-tweet outrage.",
+      "url": "https://lists.chudblock.org/community/x-engagement-farms.txt",
+      "enabled": false,
+      "lastUpdated": "2026-12-11",
+      "format": "plaintext",
+      "creators": [
+        {
+          "handle": "@outrage_verified",
+          "displayName": "Daily Outrage Check",
+          "platforms": [
+            "x"
+          ],
+          "category": "Engagement Farm"
+        },
+        {
+          "handle": "@bait_thread_king",
+          "displayName": "Thread Bait King",
+          "platforms": [
+            "x"
+          ],
+          "category": "Engagement Farm"
+        }
+      ],
+      "keywords": [
+        {
+          "phrase": "nobody is talking about this woke",
+          "weight": 2,
+          "category": "Engagement Farm"
+        },
+        {
+          "phrase": "unpopular opinion but women should",
+          "weight": 2,
+          "category": "Misogyny Bait"
+        }
+      ]
+    },
+    {
+      "id": "sub-podcast-clips",
+      "name": "Hustle & Manosphere Clip Mills",
+      "description": "Blocks re-uploaded podcast clip channels farming gender-war arguments.",
+      "url": "https://lists.chudblock.org/community/manosphere-clips.ublock",
+      "enabled": false,
+      "lastUpdated": "2026-12-10",
+      "format": "ublock",
+      "creators": [
+        {
+          "handle": "@podcast_bro_shorts",
+          "displayName": "Podcast Bro Shorts",
+          "platforms": [
+            "tiktok",
+            "youtube"
+          ],
+          "category": "Manosphere Clips"
+        }
+      ],
+      "keywords": [
+        {
+          "phrase": "body count debate",
+          "weight": 2,
+          "category": "Manosphere Clips"
+        },
+        {
+          "phrase": "escape the matrix bro",
+          "weight": 2,
+          "category": "Grifter Hustle"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChudBlock</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="hero">
+        <img class="hero-banner" src="assets/banner.jpg" alt="" />
+        <div class="hero-fade"></div>
+        <div class="hero-content">
+          <div>
+            <h1 class="brand">ChudBlock</h1>
+            <p class="subtitle" id="statusSubtitle">Active locally</p>
+          </div>
+          <button
+            type="button"
+            id="masterToggle"
+            class="master-btn"
+            aria-pressed="true"
+            title="Toggle ChudBlock protection"
+          >
+            <span class="status-dot" id="masterDot"></span>
+            <span id="masterLabel">ON</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="stats" aria-label="Filter summary">
+        <div class="stat-cell">
+          <span class="stat-label">Hidden</span>
+          <span class="stat-value" id="hiddenCount">0</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">Rules</span>
+          <span class="stat-value" id="rulesCount">0</span>
+        </div>
+      </section>
+
+      <nav class="tabs" role="tablist" aria-label="Popup views">
+        <button
+          type="button"
+          class="tab-btn active"
+          data-tab="controls"
+          role="tab"
+          aria-selected="true"
+        >
+          Controls
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          data-tab="categories"
+          role="tab"
+          aria-selected="false"
+        >
+          Categories
+        </button>
+      </nav>
+
+      <section class="panel active" id="panel-controls" role="tabpanel">
+        <div class="block">
+          <div class="block-head">
+            <span class="block-label">Replacement</span>
+          </div>
+          <div class="segmented" id="modeGroup">
+            <button type="button" class="seg-btn" data-mode="collapsed">Collapse</button>
+            <button type="button" class="seg-btn" data-mode="remove">Hide</button>
+            <button type="button" class="seg-btn" data-mode="blur">Blur</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <span class="block-label">Sites</span>
+          </div>
+          <div class="site-grid" id="siteGroup">
+            <button type="button" class="site-btn" data-platform="youtube">YT</button>
+            <button type="button" class="site-btn" data-platform="x">X</button>
+            <button type="button" class="site-btn" data-platform="reddit">Reddit</button>
+            <button type="button" class="site-btn" data-platform="tiktok">TikTok</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <span class="block-label">Quick Block</span>
+          </div>
+          <form class="quick-form" id="quickBlockForm">
+            <input
+              type="text"
+              id="quickBlockInput"
+              class="text-input"
+              placeholder="@handle, u/user, or phrase..."
+              autocomplete="off"
+            />
+            <button type="submit" class="primary-btn">Block</button>
+          </form>
+          <p class="feedback" id="quickFeedback" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-categories" role="tabpanel" hidden>
+        <div class="preset-row">
+          <span class="block-label">Categories</span>
+          <div class="preset-actions">
+            <button type="button" class="link-btn" id="presetAll">All on</button>
+            <span class="sep">·</span>
+            <button type="button" class="link-btn" id="presetExtremists">Extremists only</button>
+          </div>
+        </div>
+        <div class="cat-list" id="categoryList"></div>
+      </section>
+
+      <footer class="footer">
+        <a
+          class="footer-link"
+          href="https://buymeacoffee.com/zhmurki"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Donate
+        </a>
+        <div class="footer-right">
+          <button type="button" class="footer-btn" id="openOptionsBtn">
+            <span>Settings</span>
+            <span class="unread-badge" id="unreadBadge" hidden>0</span>
+          </button>
+        </div>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
