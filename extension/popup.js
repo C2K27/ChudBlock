@@ -304,6 +304,52 @@
     }, 2400);
   });
 
+  const XMR_ADDRESS =
+    '84mcKLoCHRAjUugKx7Ru5vQFkU671xZYac8qczU6BLtH4HRsp6JgcE5Zri1YEDgyRo2B2ex739BupUsG5jgdbyVdJt8eCVd';
+  const donatePanel = document.getElementById('donatePanel');
+  const toggleDonateBtn = document.getElementById('toggleDonateBtn');
+  const closeDonateBtn = document.getElementById('closeDonateBtn');
+  const toggleAddrBtn = document.getElementById('toggleAddrBtn');
+  const xmrAddressBox = document.getElementById('xmrAddressBox');
+  const copyXmrBtn = document.getElementById('copyXmrBtn');
+  let xmrAddressVisible = true;
+
+  toggleDonateBtn.addEventListener('click', () => {
+    donatePanel.hidden = !donatePanel.hidden;
+  });
+
+  closeDonateBtn.addEventListener('click', () => {
+    donatePanel.hidden = true;
+  });
+
+  toggleAddrBtn.addEventListener('click', () => {
+    xmrAddressVisible = !xmrAddressVisible;
+    toggleAddrBtn.textContent = xmrAddressVisible ? 'Hide' : 'Show';
+    xmrAddressBox.classList.toggle('is-hidden', !xmrAddressVisible);
+    xmrAddressBox.textContent = xmrAddressVisible
+      ? XMR_ADDRESS
+      : 'Address hidden · Click Show or Copy below';
+  });
+
+  copyXmrBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(XMR_ADDRESS);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = XMR_ADDRESS;
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    }
+    copyXmrBtn.classList.add('is-copied');
+    copyXmrBtn.textContent = 'Address copied';
+    setTimeout(() => {
+      copyXmrBtn.classList.remove('is-copied');
+      copyXmrBtn.textContent = 'Copy Monero address';
+    }, 2000);
+  });
+
   els.openOptionsBtn.addEventListener('click', () => {
     ext.runtime.openOptionsPage();
   });

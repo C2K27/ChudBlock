@@ -28,6 +28,7 @@ interface ExtensionPopupProps {
   onApplyCategoryPreset: (preset: 'all' | 'extremists') => void;
   onQuickAdd: (value: string, platform: Platform) => void;
   onOpenBlocklists: () => void;
+  onOpenDonate: () => void;
 }
 
 const PLATFORM_LABELS: { id: Platform; label: string; short: string }[] = [
@@ -55,6 +56,7 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
   onApplyCategoryPreset,
   onQuickAdd,
   onOpenBlocklists,
+  onOpenDonate,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [popupTab, setPopupTab] = useState<'controls' | 'categories'>('controls');
@@ -447,15 +449,14 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
             Local only{allowlistCount > 0 ? ` · ${allowlistCount} allowed` : ''}
           </span>
           <div className="flex items-center gap-2.5 shrink-0">
-            <a
-              href="https://buymeacoffee.com/zhmurki"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-zinc-400 hover:text-amber-400 transition-colors whitespace-nowrap"
-              title="Support ChudBlock on Buy Me a Coffee"
+            <button
+              type="button"
+              onClick={onOpenDonate}
+              className="text-zinc-400 hover:text-zinc-100 transition-colors whitespace-nowrap"
+              title="Donate with Monero (XMR)"
             >
-              Donate
-            </a>
+              Donate (XMR)
+            </button>
             <span className="text-zinc-700" aria-hidden="true">·</span>
             <button
               type="button"

@@ -11,6 +11,7 @@ import {
   PlatformActivitySummary,
 } from './components/FilteredBreakdownChart';
 import { TACTICAL_EASE, TACTICAL_SPRING, TactileSwitch } from './components/MotionControls';
+import { MoneroDonateModal } from './components/MoneroDonateModal';
 import { NotificationCenter } from './components/NotificationCenter';
 import {
   COMMUNITY_SUBSCRIPTIONS,
@@ -195,6 +196,7 @@ export default function App() {
   const prefersReducedMotion = useReducedMotion();
 
   const [activeView, setActiveView] = useState<AppView>('feed');
+  const [donateOpen, setDonateOpen] = useState(false);
   const [activePlatform, setActivePlatform] = useState<Platform>('youtube');
   const [config, setConfig] = useState<ChudBlockConfig>(initial.config);
   const [baseCreators, setBaseCreators] = useState<BlockedCreator[]>(initial.creators);
@@ -1327,6 +1329,7 @@ export default function App() {
                   onApplyCategoryPreset={handleApplyCategoryPreset}
                   onQuickAdd={handleQuickAdd}
                   onOpenBlocklists={() => setActiveView('settings')}
+                  onOpenDonate={() => setDonateOpen(true)}
                 />
               </motion.div>
             )}
@@ -1431,17 +1434,18 @@ export default function App() {
               >
                 Settings
               </button>
-              <a
-                href="https://buymeacoffee.com/zhmurki"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-400 hover:text-amber-400 transition-colors whitespace-nowrap"
+              <button
+                type="button"
+                onClick={() => setDonateOpen(true)}
+                className="text-zinc-400 hover:text-zinc-100 transition-colors whitespace-nowrap"
               >
-                Buy me a coffee
-              </a>
+                Donate (XMR)
+              </button>
             </div>
           </div>
         </footer>
+
+        <MoneroDonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
 
         {/* Spring Undo Toast */}
         <AnimatePresence>

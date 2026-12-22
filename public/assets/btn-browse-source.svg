@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="44" viewBox="0 0 168 44" fill="none" role="img" aria-label="Browse Extension Source">
+  <rect x="0.75" y="0.75" width="166.5" height="42.5" rx="10" fill="#18181B" stroke="#3F3F46" stroke-width="1.5"/>
+  <g stroke="#D4D4D8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="translate(18, 14)">
+    <path d="M2.5 4.5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.8h5a1.5 1.5 0 0 1 1.5 1.5v5.7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/>
+  </g>
+  <text x="43" y="26.5" fill="#E4E4E7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="500" letter-spacing="-0.1">Browse Source</text>
+</svg>
