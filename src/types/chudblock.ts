@@ -40,6 +40,7 @@ export interface ChudBlockConfig {
   soundEnabled: boolean;
   liveUpdatesEnabled: boolean;
   liveUpdateIntervalMinutes: LiveUpdateIntervalMinutes;
+  liveFeedUrl: string;
   notificationsEnabled: boolean;
   notifyOnRuleUpdates: boolean;
   notifyOnSubscriptionSync: boolean;

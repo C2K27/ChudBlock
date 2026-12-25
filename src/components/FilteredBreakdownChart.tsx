@@ -284,7 +284,6 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
 
   return (
     <div className="space-y-8 w-full max-w-full min-w-0">
-      {/* Header & Controls */}
       <div className="pb-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-xl font-semibold text-white tracking-tight">
@@ -320,7 +319,6 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
         </div>
       </div>
 
-      {/* Hairline Per-Platform Strip */}
       <section
         aria-label="Live platform filtering summary"
         className="grid grid-cols-2 lg:grid-cols-4 border-b border-white/[0.08] pb-6 gap-x-6 gap-y-4"
@@ -364,7 +362,6 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
         ))}
       </section>
 
-      {/* Open Tabular Summary + Chart */}
       <section aria-label="Filtered items over time" className="space-y-6">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           <div>
@@ -393,7 +390,6 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
           </div>
         </div>
 
-        {/* Category Legend Filters */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
           {CATEGORIES.map((cat) => {
             const isOn = visibleCategories[cat.key];
@@ -426,7 +422,6 @@ export const FilteredBreakdownChart: React.FC<FilteredBreakdownChartProps> = ({
           })}
         </div>
 
-        {/* Recharts Canvas */}
         <div className="h-[320px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             {chartStyle === 'bar' ? (

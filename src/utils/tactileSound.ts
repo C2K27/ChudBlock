@@ -1,4 +1,3 @@
-// Lightweight local Web Audio synthesizer for tactile switch feedback (zero external assets)
 let sharedAudioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
@@ -13,17 +12,11 @@ function getAudioContext(): AudioContext | null {
   }
   if (sharedAudioCtx.state === 'suspended') {
     sharedAudioCtx.resume().catch(() => {
-      // Ignore autoplay resume errors
     });
   }
   return sharedAudioCtx;
 }
 
-/**
- * Plays a short, crisp mechanical switch click.
- * turningOn = true produces a slightly tighter upward detent click;
- * turningOn = false produces a slightly deeper release click.
- */
 export function playTactileToggleSound(turningOn: boolean): void {
   const ctx = getAudioContext();
   if (!ctx) return;
@@ -31,7 +24,6 @@ export function playTactileToggleSound(turningOn: boolean): void {
   try {
     const now = ctx.currentTime;
 
-    // 1. Short tonal mechanical body pulse
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'triangle';
@@ -49,7 +41,6 @@ export function playTactileToggleSound(turningOn: boolean): void {
     osc.start(now);
     osc.stop(now + 0.045);
 
-    // 2. Crisp transient click snap (filtered micro-noise burst)
     const sampleCount = Math.floor(ctx.sampleRate * 0.014);
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const channel = buffer.getChannelData(0);
@@ -76,6 +67,5 @@ export function playTactileToggleSound(turningOn: boolean): void {
     noise.start(now);
     noise.stop(now + 0.015);
   } catch {
-    // Fail silently if audio output is restricted
   }
 }

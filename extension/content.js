@@ -194,7 +194,6 @@
       return;
     }
 
-    // Collapsed mode: crisp neutral-carbon bar with one-click Peek
     el.style.display = 'none';
     el.dataset.chudblockState = 'collapsed';
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChudBlock",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local-first content filter for YouTube, X, Reddit, and TikTok with Context Shield and live rule updates.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -37,7 +37,8 @@
     "*://*.x.com/*",
     "*://*.twitter.com/*",
     "*://*.reddit.com/*",
-    "*://*.tiktok.com/*"
+    "*://*.tiktok.com/*",
+    "https://raw.githubusercontent.com/*"
   ],
   "content_scripts": [
     {

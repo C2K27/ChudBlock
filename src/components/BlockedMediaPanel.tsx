@@ -183,7 +183,6 @@ export const BlockedMediaPanel: React.FC<BlockedMediaPanelProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Live URL Tester */}
       <AnimatePresence initial={false}>
         {urlBarOpen && (
           <motion.div
@@ -280,7 +279,6 @@ export const BlockedMediaPanel: React.FC<BlockedMediaPanelProps> = ({
                     }}
                     className="flex flex-col gap-2.5 min-w-0"
                   >
-                    {/* Authentic Media Frame: Real Embed / Real Thumbnail / Honest Native Preview */}
                     <div className="relative aspect-video rounded-lg bg-[#111113] overflow-hidden border border-white/[0.08]">
                       {isPlaying && item.videoId ? (
                         <iframe
@@ -413,7 +411,6 @@ export const BlockedMediaPanel: React.FC<BlockedMediaPanelProps> = ({
                       )}
                     </div>
 
-                    {/* Clean Metadata */}
                     <div className="space-y-1 flex-1 min-w-0">
                       <div className="text-[11px] text-zinc-500 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 truncate min-w-0">

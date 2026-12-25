@@ -95,7 +95,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
       try {
         navigator.vibrate(nextEnabled ? 12 : 8);
       } catch {
-        // Ignore vibration restrictions
       }
     }
     onUpdateConfig({ enabled: nextEnabled });
@@ -123,7 +122,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
       aria-label="ChudBlock extension popup"
       className="w-full lg:w-[360px] max-w-full min-w-0 shrink-0 lg:sticky lg:top-[84px] self-start rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden shadow-2xl shadow-black/40"
     >
-      {/* Subtle Wide-Banner Header Fading Into Carbon Surface */}
       <div className="relative overflow-hidden border-b border-white/[0.08]">
         <img
           src={BANNER_PATH}
@@ -194,7 +192,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
         </div>
       </div>
 
-      {/* Minimal 2-Metric Hairline Strip */}
       <div className="grid grid-cols-2 divide-x divide-white/[0.06] border-b border-white/[0.08] bg-[#0D0D0F]">
         <div className="relative px-4 py-2.5 flex items-baseline justify-between gap-2">
           <span className="text-[11px] text-zinc-500">Hidden</span>
@@ -249,7 +246,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
         </div>
       </div>
 
-      {/* Gliding Popup Tabs: Controls | Categories */}
       <div
         role="tablist"
         aria-label="Popup views"
@@ -297,7 +293,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
               transition={tabPanelTransition}
               className="space-y-4"
             >
-              {/* Feed Replacement */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-medium text-zinc-400">Replacement</div>
                 <SegmentedControl
@@ -310,7 +305,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
                 />
               </div>
 
-              {/* Single-Row Site Switches */}
               <div className="space-y-1.5">
                 <div className="text-[11px] font-medium text-zinc-400">Sites</div>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -347,7 +341,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
                 </div>
               </div>
 
-              {/* Quick Block Input */}
               <form onSubmit={handleSubmit} className="space-y-1.5">
                 <label
                   htmlFor="popup-quick-add"
@@ -443,7 +436,6 @@ export const ExtensionPopup: React.FC<ExtensionPopupProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Minimal Footer */}
         <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2 text-[11px]">
           <span className="text-zinc-500 truncate tabular-nums">
             Local only{allowlistCount > 0 ? ` · ${allowlistCount} allowed` : ''}

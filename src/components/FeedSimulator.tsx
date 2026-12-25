@@ -473,7 +473,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
 
   return (
     <div className="flex-1 w-full max-w-full min-w-0 space-y-4" onClick={closeContextMenu}>
-      {/* Streamlined Top Bar: Platforms + Search + Test Link */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full max-w-full min-w-0">
         <SegmentedControl
           layoutId="feed-platform-tab"
@@ -537,7 +536,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
         </div>
       </div>
 
-      {/* Collapsible Live URL Tester (Fetches Real Thumbnails & Playable YouTube Embeds) */}
       <AnimatePresence initial={false}>
         {urlBarOpen && (
           <motion.div
@@ -588,7 +586,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Quiet Hairline Filter Tabs */}
       <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] w-full max-w-full min-w-0">
         <SegmentedControl
           layoutId="feed-status-filter"
@@ -612,7 +609,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
         )}
       </div>
 
-      {/* Open Hairline-Divided Feed Stream */}
       <LayoutGroup id={`feed-cards-${activePlatform}`}>
         <div className="divide-y divide-white/[0.06] w-full max-w-full min-w-0">
           {visibleRenderedCount === 0 && (
@@ -712,7 +708,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                   }
                   className="relative overflow-hidden w-full max-w-full min-w-0"
                 >
-                  {/* Razor-Slim Collapsed Row (Mobile-Safe Wrap/Truncate) */}
                   <AnimatePresence initial={false}>
                     {(isCollapsedMode || (isBlurMode && isPeeked)) && (
                       <motion.div
@@ -781,7 +776,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                     )}
                   </AnimatePresence>
 
-                  {/* Clean Open Feed Entry */}
                   <AnimatePresence initial={false}>
                     {showCardBody && (
                       <motion.div
@@ -803,7 +797,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                                 : 'space-y-2 min-w-0'
                             }
                           >
-                            {/* Honest Media Slot: Real Video/Thumbnail or Clean Native Frame */}
                             {hasMediaSlot && (
                               <div
                                 className={`relative shrink-0 rounded-lg border border-white/[0.08] bg-[#111113] overflow-hidden ${
@@ -880,7 +873,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                               </div>
                             )}
 
-                            {/* Entry Content */}
                             <div className="flex-1 min-w-0">
                               <div className="flex items-start justify-between gap-3 min-w-0">
                                 <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
@@ -999,7 +991,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                             </div>
                           </div>
 
-                          {/* Clean Threaded Replies */}
                           <AnimatePresence initial={false}>
                             {commentsOpen && item.comments.length > 0 && (
                               <motion.div
@@ -1019,7 +1010,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
                           </AnimatePresence>
                         </div>
 
-                        {/* Blur Mode Overlay */}
                         {isBlurred && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#09090B]/60 px-4 text-center">
                             <div className="text-xs text-zinc-300">
@@ -1070,7 +1060,6 @@ export const FeedSimulator: React.FC<FeedSimulatorProps> = ({
         </div>
       </LayoutGroup>
 
-      {/* Right-Click Context Menu */}
       <AnimatePresence>
         {contextMenu.visible && (
           <motion.div

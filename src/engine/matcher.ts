@@ -93,10 +93,6 @@ export interface EvaluableContent {
   isJournalism?: boolean;
 }
 
-/**
- * Local deterministic context-aware matching engine.
- * Runs 100% client-side with sub-millisecond evaluation and transparent reasoning.
- */
 export function evaluateContent(
   input: EvaluableContent,
   config: ChudBlockConfig,
@@ -121,7 +117,6 @@ export function evaluateContent(
   const normalizedAuthor = normalizeHandle(input.authorHandle);
   const normalizedName = normalizeHandle(input.authorName);
 
-  // 0. Allowlist (Whitelist) override: always spare explicitly trusted channels
   const allowHit = allowlist.find((entry) => {
     const targetHandle = normalizeHandle(entry.handle);
     const targetName = normalizeHandle(entry.displayName);
@@ -149,7 +144,6 @@ export function evaluateContent(
     };
   }
 
-  // 1. Direct Creator / Channel match (respects per-rule mute & category toggles)
   const creatorHit = creators.find((creator) => {
     if (creator.muted) return false;
     if (creator.source !== 'user' && !isCategoryToggleEnabled(creator.category, config)) {
@@ -183,7 +177,6 @@ export function evaluateContent(
     };
   }
 
-  // 2. Keyword & Phrase scoring (respects per-rule mute & category toggles)
   const haystack = input.text.toLowerCase();
   const matchedKeywords: string[] = [];
   let matchedCategory: FilterCategoryKey | undefined;
@@ -223,7 +216,6 @@ export function evaluateContent(
     };
   }
 
-  // 3. Context Shield: spare legitimate news, research, documentaries, and critique
   const exemptionSignals: string[] = [];
   if (config.contextShieldEnabled && !hasHardBlock) {
     for (const marker of CONTEXT_EXEMPTION_PHRASES) {
@@ -236,11 +228,9 @@ export function evaluateContent(
     }
   }
 
-  // Each critique/journalism context signal reduces soft outrage weight by 2
   const exemptionReduction = exemptionSignals.length * 2;
   const adjustedScore = Math.max(0, rawScore - exemptionReduction);
 
-  // Threshold: score >= 2 triggers a block (or single strong phrase weight 2)
   if (rawScore >= 2 && adjustedScore < 2 && exemptionSignals.length > 0) {
     return {
       blocked: false,
@@ -394,7 +384,6 @@ export function parseImportedList(rawText: string): {
   const trimmed = rawText.trim();
   if (!trimmed) return { creators: [], keywords: [] };
 
-  // Attempt JSON first
   if (trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -428,11 +417,9 @@ export function parseImportedList(rawText: string): {
         : [];
       return { creators, keywords };
     } catch {
-      // fall through to line-based parser
     }
   }
 
-  // Parse plain text or uBlock cosmetic lines
   const creators: Omit<BlockedCreator, 'id' | 'source' | 'subscriptionId' | 'addedAt'>[] = [];
   const keywords: Omit<KeywordRule, 'id' | 'source' | 'subscriptionId'>[] = [];
   const lines = trimmed.split(/\r?\n/);
@@ -441,7 +428,6 @@ export function parseImportedList(rawText: string): {
     const line = rawLine.trim();
     if (!line || line.startsWith('#') || line.startsWith('!')) continue;
 
-    // uBlock procedural :has-text(/.../) extraction
     const ublockMatch = line.match(/:has-text\(\/?([^/)]+)\/?i?\)/i);
     if (ublockMatch) {
       const token = ublockMatch[1].split('|')[0].replace(/\\/g, '').trim();
@@ -602,6 +588,10 @@ export function parseProfileBackup(
       rawCfg.liveUpdateIntervalMinutes === 1440
         ? rawCfg.liveUpdateIntervalMinutes
         : fallbackConfig.liveUpdateIntervalMinutes,
+    liveFeedUrl:
+      typeof rawCfg.liveFeedUrl === 'string'
+        ? rawCfg.liveFeedUrl.trim()
+        : fallbackConfig.liveFeedUrl,
     notificationsEnabled:
       typeof rawCfg.notificationsEnabled === 'boolean'
         ? rawCfg.notificationsEnabled

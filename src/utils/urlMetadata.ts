@@ -61,7 +61,6 @@ function deriveHandleFromAuthor(
         return `u/${segments[1].toLowerCase()}`;
       }
     } catch {
-      // Fallback below
     }
   }
 
@@ -102,7 +101,6 @@ export async function buildFeedItemFromUrl(
     ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
     : undefined;
 
-  // Attempt live public oEmbed lookup to retrieve actual content title, channel, and thumbnail
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
@@ -127,7 +125,6 @@ export async function buildFeedItemFromUrl(
       }
     }
   } catch {
-    // Keep extracted URL metadata cleanly when oEmbed is unavailable
   }
 
   const parts = parsed.pathname.split('/').filter(Boolean);

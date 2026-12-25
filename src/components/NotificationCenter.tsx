@@ -147,7 +147,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             style={{ transformOrigin: 'top right' }}
             className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[60px] sm:top-full sm:mt-2 sm:w-[376px] z-50 rounded-xl border border-white/[0.1] bg-[#141417] shadow-2xl shadow-black/60 overflow-hidden"
           >
-            {/* Header */}
             <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-white">Notifications</div>
@@ -175,7 +174,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               </div>
             </div>
 
-            {/* Filter & Mark All Read Bar */}
             <div className="px-4 py-2 border-b border-white/[0.06] bg-[#101012] flex items-center justify-between gap-2">
               <SegmentedControl
                 layoutId="notif-drawer-filter"
@@ -200,7 +198,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               )}
             </div>
 
-            {/* Notification List */}
             <div className="max-h-[340px] overflow-y-auto divide-y divide-white/[0.06]">
               {visibleItems.length === 0 ? (
                 <div className="py-10 px-4 text-center space-y-2.5">
@@ -261,7 +258,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               )}
             </div>
 
-            {/* Footer */}
             <div className="px-4 py-2.5 border-t border-white/[0.08] bg-[#101012] flex items-center justify-between gap-2 text-[11px]">
               <span className="text-zinc-500 font-mono tabular-nums truncate">
                 Last check · {formatRelativeTime(lastCheckedAt)}

@@ -8,8 +8,8 @@ import {
   KeywordRule,
 } from '../types/chudblock';
 
-export const BANNER_PATH = '/assets/aistudio/1797178041701_999044d7.jpg';
-export const ICON_PATH = '/assets/aistudio/1797178014592_bd7bc9c7.png';
+export const BANNER_PATH = '/assets/banner.jpg';
+export const ICON_PATH = '/assets/icon.png';
 
 export const FILTER_CATEGORY_META: {
   key: FilterCategoryKey;
@@ -79,6 +79,7 @@ export const DEFAULT_CONFIG: ChudBlockConfig = {
   soundEnabled: true,
   liveUpdatesEnabled: true,
   liveUpdateIntervalMinutes: 60,
+  liveFeedUrl: '/rules.json',
   notificationsEnabled: true,
   notifyOnRuleUpdates: true,
   notifyOnSubscriptionSync: true,
@@ -116,7 +117,6 @@ export const CONTEXT_EXEMPTION_PHRASES: string[] = [
 ];
 
 export const STARTER_CREATORS: BlockedCreator[] = [
-  // Right-Wing Commentary & Media
   {
     id: 'sc-shapiro',
     handle: '@benshapiro',
@@ -415,7 +415,6 @@ export const STARTER_CREATORS: BlockedCreator[] = [
     addedAt: '2026-12-13',
   },
 
-  // Far-Right / Extremist / Harassment Accounts
   {
     id: 'sc-alexjones',
     handle: '@realalexjones',
@@ -489,7 +488,6 @@ export const STARTER_CREATORS: BlockedCreator[] = [
     addedAt: '2026-12-13',
   },
 
-  // Manosphere / Hustle / Streamer Grift
   {
     id: 'sc-tate',
     handle: '@cobratate',
@@ -536,7 +534,6 @@ export const STARTER_CREATORS: BlockedCreator[] = [
     addedAt: '2026-12-13',
   },
 
-  // Anti-Woke Gaming / Pop Culture Rage-Bait Grifters
   {
     id: 'sc-asmongold',
     handle: '@asmongoldtv',
@@ -727,7 +724,6 @@ export const STARTER_CREATORS: BlockedCreator[] = [
     addedAt: '2026-12-13',
   },
 
-  // Far-Left Extremist & Authoritarian Commentators
   {
     id: 'sc-hinkle',
     handle: '@jacksonhinklle',
@@ -873,7 +869,6 @@ export const STARTER_CREATORS: BlockedCreator[] = [
     addedAt: '2026-12-13',
   },
 
-  // Tankie & Regime-Apologist Clip Channels
   {
     id: 'sc-secondthought',
     handle: '@secondthought',
@@ -1149,7 +1144,6 @@ export const COMMUNITY_SUBSCRIPTIONS: CommunitySubscription[] = [
 ];
 
 export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
-  // YOUTUBE
   {
     id: 'yt-asmon',
     platform: 'youtube',
@@ -1310,7 +1304,6 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     comments: [],
   },
 
-  // X (TWITTER)
   {
     id: 'x-hinkle',
     platform: 'x',
@@ -1416,7 +1409,6 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     comments: [],
   },
 
-  // REDDIT
   {
     id: 'rd-asmon',
     platform: 'reddit',
@@ -1512,7 +1504,6 @@ export const DASHBOARD_FEED_ITEMS: FeedItem[] = [
     comments: [],
   },
 
-  // TIKTOK
   {
     id: 'tt-tate',
     platform: 'tiktok',

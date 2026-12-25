@@ -124,6 +124,11 @@
       btn.classList.toggle('active', Number(btn.dataset.interval) === interval);
     });
 
+    const feedInput = $('liveFeedUrlInput');
+    if (feedInput && document.activeElement !== feedInput) {
+      feedInput.value = cfg.liveFeedUrl || '';
+    }
+
     const mode = cfg.displayMode || 'collapsed';
     document.querySelectorAll('#optionsModeGroup [data-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === mode);
@@ -470,6 +475,17 @@
 
   $('checkUpdatesBtn').addEventListener('click', () => void triggerCheckUpdates());
   $('notifCheckNowBtn').addEventListener('click', () => void triggerCheckUpdates());
+
+  $('liveFeedForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = $('liveFeedUrlInput').value.trim();
+    const btn = $('saveFeedUrlBtn');
+    await updateConfig({ liveFeedUrl: val });
+    btn.textContent = 'Saved';
+    setTimeout(() => {
+      btn.textContent = 'Save';
+    }, 1800);
+  });
 
   $('resetDefaultsBtn').addEventListener('click', async () => {
     const btn = $('resetDefaultsBtn');

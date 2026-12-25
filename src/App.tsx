@@ -133,6 +133,10 @@ function loadInitialState(): PersistedState {
                 ? parsed.config.liveUpdatesEnabled
                 : DEFAULT_CONFIG.liveUpdatesEnabled,
             liveUpdateIntervalMinutes: validInterval,
+            liveFeedUrl:
+              typeof parsed.config.liveFeedUrl === 'string'
+                ? parsed.config.liveFeedUrl.trim()
+                : DEFAULT_CONFIG.liveFeedUrl,
             notificationsEnabled:
               typeof parsed.config.notificationsEnabled === 'boolean'
                 ? parsed.config.notificationsEnabled
@@ -176,7 +180,6 @@ function loadInitialState(): PersistedState {
       }
     }
   } catch {
-    // Ignore invalid storage payload
   }
   return {
     config: DEFAULT_CONFIG,
@@ -237,7 +240,6 @@ export default function App() {
     keywordsRef.current = baseKeywords;
   }, [baseKeywords]);
 
-  // Persist settings, rules, tested URLs, and notification history locally
   useEffect(() => {
     try {
       const payload: PersistedState = {
@@ -253,7 +255,6 @@ export default function App() {
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota errors in private mode
     }
   }, [
     config,
@@ -272,7 +273,6 @@ export default function App() {
     [customItems]
   );
 
-  // Merge starter + user rules with enabled community subscriptions
   const activeCreators = useMemo<BlockedCreator[]>(() => {
     const subEntries: BlockedCreator[] = [];
     for (const sub of subscriptions) {
@@ -313,7 +313,6 @@ export default function App() {
     [activeCreators, activeKeywords]
   );
 
-  // Single-pass live evaluation across all platforms for feed counters, activity summary, and media gallery
   const { liveTodayCounts, blockedMediaEntries, platformSummaryMap } = useMemo<{
     liveTodayCounts: LiveCategoryCounts;
     blockedMediaEntries: BlockedMediaEntry[];
@@ -482,7 +481,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Live update checker for starter rules, enabled community lists, and remote subscription URLs
   const handleCheckLiveUpdates = useCallback(
     async (trigger: 'manual' | 'scheduled' = 'manual') => {
       if (checkingRef.current) return;
@@ -493,6 +491,89 @@ export default function App() {
       const today = new Date().toISOString().split('T')[0];
 
       try {
+        let addedCreatorsFromFeed = 0;
+        let addedKeywordsFromFeed = 0;
+        let feedVersion = '';
+        let feedFetchFailed = false;
+
+        const feedUrl = (configRef.current.liveFeedUrl || '/rules.json').trim();
+        if (feedUrl && (feedUrl.startsWith('/') || /^https?:\/\//i.test(feedUrl))) {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            const res = await fetch(feedUrl, {
+              cache: 'no-store',
+              signal: controller.signal,
+            });
+            clearTimeout(timer);
+            if (res.ok) {
+              const payload = (await res.json()) as {
+                version?: string;
+                creators?: BlockedCreator[];
+                keywords?: KeywordRule[];
+              };
+              if (typeof payload.version === 'string') {
+                feedVersion = payload.version;
+              }
+              if (Array.isArray(payload.creators)) {
+                const existingHandles = new Set(
+                  creatorsRef.current.map((c) => normalizeHandle(c.handle))
+                );
+                const incoming = payload.creators
+                  .filter(
+                    (c) =>
+                      c &&
+                      typeof c.handle === 'string' &&
+                      !existingHandles.has(normalizeHandle(c.handle))
+                  )
+                  .map((c, idx) => ({
+                    id: c.id || `live-c-${Date.now()}-${idx}`,
+                    handle: c.handle,
+                    displayName: c.displayName || c.handle.replace(/^(@|u\/)/, ''),
+                    platforms:
+                      Array.isArray(c.platforms) && c.platforms.length > 0
+                        ? c.platforms
+                        : (['youtube', 'x', 'reddit', 'tiktok'] as Platform[]),
+                    category: c.category || 'Live Feed',
+                    source: 'starter' as const,
+                    addedAt: c.addedAt || today,
+                  }));
+                if (incoming.length > 0) {
+                  addedCreatorsFromFeed = incoming.length;
+                  setBaseCreators((prev) => [...incoming, ...prev]);
+                }
+              }
+              if (Array.isArray(payload.keywords)) {
+                const existingPhrases = new Set(
+                  keywordsRef.current.map((k) => k.phrase.trim().toLowerCase())
+                );
+                const incoming = payload.keywords
+                  .filter(
+                    (k) =>
+                      k &&
+                      typeof k.phrase === 'string' &&
+                      !existingPhrases.has(k.phrase.trim().toLowerCase())
+                  )
+                  .map((k, idx) => ({
+                    id: k.id || `live-k-${Date.now()}-${idx}`,
+                    phrase: k.phrase,
+                    weight: typeof k.weight === 'number' ? k.weight : 2,
+                    category: k.category || 'Live Feed',
+                    source: 'starter' as const,
+                  }));
+                if (incoming.length > 0) {
+                  addedKeywordsFromFeed = incoming.length;
+                  setBaseKeywords((prev) => [...incoming, ...prev]);
+                }
+              }
+            } else {
+              feedFetchFailed = true;
+            }
+          } catch {
+            feedFetchFailed = true;
+          }
+        }
+
         const currentSubs = subscriptionsRef.current;
         let syncedRemoteCount = 0;
         let failedRemoteCount = 0;
@@ -512,7 +593,7 @@ export default function App() {
             try {
               const controller = new AbortController();
               const timer = setTimeout(() => controller.abort(), 4500);
-              const res = await fetch(sub.url, { signal: controller.signal });
+              const res = await fetch(sub.url, { cache: 'no-store', signal: controller.signal });
               clearTimeout(timer);
               if (res.ok) {
                 const raw = await res.text();
@@ -538,7 +619,6 @@ export default function App() {
           })
         );
 
-        // Brief minimum settle for manual clicks so the refresh indicator feels tactile
         const elapsed = Date.now() - startedAt;
         if (trigger === 'manual' && elapsed < 360) {
           await new Promise((resolve) => setTimeout(resolve, 360 - elapsed));
@@ -547,19 +627,28 @@ export default function App() {
         setSubscriptions(updatedSubs);
 
         const enabledSubCount = updatedSubs.filter((s) => s.enabled).length;
-        const activeBaseCreators = creatorsRef.current.filter((c) => !c.muted).length;
-        const activeBaseKeywords = keywordsRef.current.filter((k) => !k.muted).length;
+        const activeBaseCreators =
+          creatorsRef.current.filter((c) => !c.muted).length + addedCreatorsFromFeed;
+        const activeBaseKeywords =
+          keywordsRef.current.filter((k) => !k.muted).length + addedKeywordsFromFeed;
+        const feedAddedTotal = addedCreatorsFromFeed + addedKeywordsFromFeed;
 
         const nowIso = new Date().toISOString();
         setLastCheckedAt(nowIso);
 
-        let title = 'Blocklists verified';
+        let title = feedVersion ? `Rules v${feedVersion} up to date` : 'Blocklists verified';
         let detail = `${activeBaseCreators} creators, ${activeBaseKeywords} keywords, and ${enabledSubCount} active ${
           enabledSubCount === 1 ? 'list' : 'lists'
-        } up to date.`;
+        } synced.`;
         let kind: NotificationKind = 'update';
 
-        if (syncedRemoteCount > 0) {
+        if (feedAddedTotal > 0) {
+          title = `Applied ${feedAddedTotal} live ${feedAddedTotal === 1 ? 'rule' : 'rules'}`;
+          detail = `Added ${addedCreatorsFromFeed} creators and ${addedKeywordsFromFeed} keywords${
+            feedVersion ? ` from rules v${feedVersion}` : ''
+          }.`;
+          kind = 'update';
+        } else if (syncedRemoteCount > 0) {
           title =
             addedFromRemote > 0
               ? `Synced ${addedFromRemote} new ${addedFromRemote === 1 ? 'rule' : 'rules'}`
@@ -568,11 +657,9 @@ export default function App() {
             syncedRemoteCount === 1 ? 'list' : 'lists'
           } and verified local blocklists.`;
           kind = 'subscription';
-        } else if (failedRemoteCount > 0) {
-          title = 'Local lists verified (remote unreachable)';
-          detail = `Could not reach ${failedRemoteCount} custom URL${
-            failedRemoteCount === 1 ? '' : 's'
-          }. Local rules remain active.`;
+        } else if (feedFetchFailed || failedRemoteCount > 0) {
+          title = 'Local lists active (feed unreachable)';
+          detail = 'Could not reach the remote live feed URL. Local rules remain active.';
           kind = 'warning';
         }
 
@@ -597,7 +684,6 @@ export default function App() {
     [pushNotification, showToast]
   );
 
-  // Automatic live update scheduler
   useEffect(() => {
     if (!config.liveUpdatesEnabled || config.liveUpdateIntervalMinutes <= 0) {
       return;
@@ -1183,7 +1269,6 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#09090B] text-zinc-100 flex flex-col">
-        {/* Translucent Carbon Sticky Top Bar */}
         <header className="sticky top-0 z-40 w-full max-w-full border-b border-white/[0.08] bg-[#09090B]/80 backdrop-blur-md">
           <div className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 min-w-0">
             <button
@@ -1257,7 +1342,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Mobile 4-Column Full-Width Navigation (Zero Clipping) */}
           <nav
             aria-label="Mobile sections"
             className="md:hidden w-full border-t border-white/[0.06] grid grid-cols-4 text-xs font-medium"
@@ -1287,7 +1371,6 @@ export default function App() {
           </nav>
         </header>
 
-        {/* Main Content */}
         <main className="flex-1 max-w-[1200px] w-full max-w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 min-w-0">
           <AnimatePresence mode="wait" initial={false}>
             {activeView === 'feed' && (
@@ -1419,7 +1502,6 @@ export default function App() {
           </AnimatePresence>
         </main>
 
-        {/* Minimal Footer */}
         <footer className="border-t border-white/[0.06] mt-12 w-full">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
             <div className="tabular-nums">
@@ -1447,7 +1529,6 @@ export default function App() {
 
         <MoneroDonateModal open={donateOpen} onClose={() => setDonateOpen(false)} />
 
-        {/* Spring Undo Toast */}
         <AnimatePresence>
           {toast && (
             <motion.div

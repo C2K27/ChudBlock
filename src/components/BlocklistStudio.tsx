@@ -148,7 +148,12 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
   const [copiedExport, setCopiedExport] = useState(false);
   const [restoreJsonText, setRestoreJsonText] = useState('');
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [liveFeedUrlInput, setLiveFeedUrlInput] = useState(config.liveFeedUrl || '/rules.json');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setLiveFeedUrlInput(config.liveFeedUrl || '/rules.json');
+  }, [config.liveFeedUrl]);
 
   useEffect(() => {
     if (!confirmingReset) return;
@@ -293,7 +298,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
           payloadText = await res.text();
         }
       } catch {
-        // CORS or unreachable URL fallback
       } finally {
         setSubLoading(false);
       }
@@ -398,7 +402,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
 
   return (
     <div className="space-y-8 w-full max-w-full min-w-0">
-      {/* Minimal Header & 4-Tab Hairline Sub-Navigation */}
       <div className="space-y-4 border-b border-white/[0.08]">
         <h1 className="font-display text-xl font-semibold text-white tracking-tight">
           Settings
@@ -420,9 +423,7 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
         />
       </div>
 
-      {/* Per-Tab Minimal Views */}
       <AnimatePresence mode="wait" initial={false}>
-        {/* TAB 1: CATEGORIES & BEHAVIOR */}
         {activeTab === 'categories' && (
           <motion.div
             key="settings-categories"
@@ -432,7 +433,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
             transition={tabTransition}
             className="max-w-3xl space-y-10"
           >
-            {/* Starter Categories Hairline List */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold text-zinc-100">Filter Categories</h2>
@@ -496,7 +496,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
               </div>
             </section>
 
-              {/* Live Updates & Notifications */}
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -575,6 +574,38 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
                   />
                 </div>
 
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cleaned = liveFeedUrlInput.trim() || '/rules.json';
+                    onUpdateConfig({ liveFeedUrl: cleaned });
+                    onNotify('Saved live rules feed URL');
+                  }}
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-zinc-100">Live rules feed URL</div>
+                    <div className="text-xs text-zinc-500 mt-0.5">
+                      Pull new creators and keywords automatically without redownloading.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[320px]">
+                    <input
+                      type="text"
+                      value={liveFeedUrlInput}
+                      onChange={(e) => setLiveFeedUrlInput(e.target.value)}
+                      placeholder="/rules.json or https://raw.githubusercontent.com/..."
+                      className="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-white/[0.08] bg-[#09090B] text-xs font-mono text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-white/25"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 px-3 rounded-md border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08] text-xs font-medium text-zinc-100 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </form>
+
                 {[
                   {
                     label: 'Notification bell history',
@@ -632,7 +663,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
               </div>
             </section>
 
-            {/* Behavior & Preferences */}
             <section className="space-y-3">
               <h2 className="text-sm font-semibold text-zinc-100">Behavior</h2>
 
@@ -730,7 +760,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
           </motion.div>
         )}
 
-        {/* TAB 2: RULES & ALLOWLIST */}
         {activeTab === 'rules' && (
           <motion.div
             key="settings-rules"
@@ -740,7 +769,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
             transition={tabTransition}
             className="space-y-8"
           >
-            {/* Allowlist */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-zinc-100">
@@ -825,7 +853,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
               )}
             </section>
 
-            {/* Filter & Bulk Controls Bar */}
             <div className="pt-4 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 tabular-nums">
                 <span>
@@ -872,9 +899,7 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
               </div>
             </div>
 
-            {/* Two-Column Hairline Lists: Creators & Keywords */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-              {/* Creators */}
               <section className="space-y-3 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-zinc-100">
@@ -987,7 +1012,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
                 </div>
               </section>
 
-              {/* Keywords */}
               <section className="space-y-3 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-zinc-100">
@@ -1101,7 +1125,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
           </motion.div>
         )}
 
-        {/* TAB 3: SUBSCRIPTIONS */}
         {activeTab === 'subscriptions' && (
           <motion.div
             key="settings-subscriptions"
@@ -1190,7 +1213,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
           </motion.div>
         )}
 
-        {/* TAB 4: JSON BACKUP & RULE EXPORT */}
         {activeTab === 'backup' && (
           <motion.div
             key="settings-backup"
@@ -1271,7 +1293,6 @@ export const BlocklistStudio: React.FC<BlocklistStudioProps> = ({
               </section>
             </div>
 
-            {/* Filter Rule Exports */}
             <section className="pt-6 border-t border-white/[0.08] space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <SegmentedControl

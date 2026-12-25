@@ -100,7 +100,6 @@ function parseSimpleImportedList(rawText) {
         : [];
       return { creators, keywords };
     } catch {
-      // Fallback to line parser
     }
   }
 
@@ -152,7 +151,6 @@ async function appendNotification(entry, showNative) {
         message: entry.detail,
       });
     } catch {
-      // Ignore browser notification permission restrictions
     }
   }
 }
@@ -163,11 +161,99 @@ async function runLiveUpdateCheck(trigger = 'manual') {
     'creators',
     'keywords',
     'subscriptions',
+    'exemptionPhrases',
   ]);
+  const cfg = data.config || {};
   const subs = Array.isArray(data.subscriptions) ? data.subscriptions : [];
-  const creators = Array.isArray(data.creators) ? data.creators : [];
-  const keywords = Array.isArray(data.keywords) ? data.keywords : [];
+  let creators = Array.isArray(data.creators) ? [...data.creators] : [];
+  let keywords = Array.isArray(data.keywords) ? [...data.keywords] : [];
+  let exemptionPhrases = Array.isArray(data.exemptionPhrases)
+    ? [...data.exemptionPhrases]
+    : [];
   const today = new Date().toISOString().split('T')[0];
+
+  let addedCreators = 0;
+  let addedKeywords = 0;
+  let feedVersion = '';
+  let feedFailed = false;
+
+  const feedUrl = String(cfg.liveFeedUrl || '').trim();
+  if (/^https?:\/\//i.test(feedUrl)) {
+    try {
+      const res = await fetch(feedUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const payload = await res.json();
+        if (typeof payload.version === 'string') {
+          feedVersion = payload.version;
+        }
+        if (Array.isArray(payload.creators)) {
+          const existingHandles = new Set(
+            creators.map((c) => String(c.handle || '').trim().toLowerCase())
+          );
+          const incoming = payload.creators
+            .filter(
+              (c) =>
+                c &&
+                typeof c.handle === 'string' &&
+                !existingHandles.has(c.handle.trim().toLowerCase())
+            )
+            .map((c, idx) => ({
+              id: c.id || `live-c-${Date.now()}-${idx}`,
+              handle: c.handle,
+              displayName: c.displayName || c.handle.replace(/^(@|u\/)/, ''),
+              platforms:
+                Array.isArray(c.platforms) && c.platforms.length > 0
+                  ? c.platforms
+                  : ['youtube', 'x', 'reddit', 'tiktok'],
+              category: c.category || 'Live Feed',
+              source: 'starter',
+              addedAt: c.addedAt || today,
+            }));
+          if (incoming.length > 0) {
+            addedCreators = incoming.length;
+            creators = [...incoming, ...creators];
+          }
+        }
+        if (Array.isArray(payload.keywords)) {
+          const existingPhrases = new Set(
+            keywords.map((k) => String(k.phrase || '').trim().toLowerCase())
+          );
+          const incoming = payload.keywords
+            .filter(
+              (k) =>
+                k &&
+                typeof k.phrase === 'string' &&
+                !existingPhrases.has(k.phrase.trim().toLowerCase())
+            )
+            .map((k, idx) => ({
+              id: k.id || `live-k-${Date.now()}-${idx}`,
+              phrase: k.phrase,
+              weight: typeof k.weight === 'number' ? k.weight : 2,
+              category: k.category || 'Live Feed',
+              source: 'starter',
+            }));
+          if (incoming.length > 0) {
+            addedKeywords = incoming.length;
+            keywords = [...incoming, ...keywords];
+          }
+        }
+        if (Array.isArray(payload.exemptionPhrases)) {
+          const existingExemptions = new Set(
+            exemptionPhrases.map((p) => String(p).trim().toLowerCase())
+          );
+          for (const phrase of payload.exemptionPhrases) {
+            if (typeof phrase === 'string' && !existingExemptions.has(phrase.trim().toLowerCase())) {
+              exemptionPhrases.push(phrase.trim());
+            }
+          }
+        }
+      } else {
+        feedFailed = true;
+      }
+    } catch {
+      feedFailed = true;
+    }
+  }
 
   let syncedRemote = 0;
   let failedRemote = 0;
@@ -182,7 +268,7 @@ async function runLiveUpdateCheck(trigger = 'manual') {
       }
 
       try {
-        const res = await fetch(sub.url);
+        const res = await fetch(sub.url, { cache: 'no-store' });
         if (res.ok) {
           const text = await res.text();
           const parsed = parseSimpleImportedList(text);
@@ -207,23 +293,33 @@ async function runLiveUpdateCheck(trigger = 'manual') {
   const enabledSubs = nextSubs.filter((s) => s.enabled).length;
   const activeCreators = creators.filter((c) => !c.muted).length;
   const activeKeywords = keywords.filter((k) => !k.muted).length;
+  const feedAddedTotal = addedCreators + addedKeywords;
 
-  let title = 'Blocklists verified';
+  let title = feedVersion ? `Rules v${feedVersion} verified` : 'Blocklists verified';
   let detail = `${activeCreators} creators, ${activeKeywords} keywords, and ${enabledSubs} active lists up to date.`;
   let kind = 'update';
 
-  if (syncedRemote > 0) {
+  if (feedAddedTotal > 0) {
+    title = `Applied ${feedAddedTotal} live ${feedAddedTotal === 1 ? 'rule' : 'rules'}`;
+    detail = `Added ${addedCreators} creators and ${addedKeywords} keywords${
+      feedVersion ? ` from rules v${feedVersion}` : ''
+    }.`;
+    kind = 'update';
+  } else if (syncedRemote > 0) {
     title = 'Community lists synced';
     detail = `Refreshed ${syncedRemote} remote list${syncedRemote === 1 ? '' : 's'} and local blocklists.`;
     kind = 'subscription';
-  } else if (failedRemote > 0) {
-    title = 'Local lists verified';
-    detail = `Could not reach ${failedRemote} remote URL${failedRemote === 1 ? '' : 's'}. Local rules remain active.`;
+  } else if (feedFailed || failedRemote > 0) {
+    title = 'Local lists active (remote unreachable)';
+    detail = 'Could not reach the configured live feed URL. Local rules remain active.';
     kind = 'warning';
   }
 
   const nowIso = new Date().toISOString();
   await ext.storage.local.set({
+    creators,
+    keywords,
+    exemptionPhrases,
     subscriptions: nextSubs,
     lastCheckedAt: nowIso,
     lastUpdateSummary: detail,

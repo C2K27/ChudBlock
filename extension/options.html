@@ -59,6 +59,21 @@
               <button type="button" class="seg-btn" data-interval="1440">24h</button>
             </div>
           </div>
+          <form class="setting-row" id="liveFeedForm">
+            <div>
+              <div class="row-title">Live rules feed URL</div>
+              <div class="row-desc">Point to a raw rules.json URL to pull new blocklists automatically.</div>
+            </div>
+            <div class="inline-actions">
+              <input
+                type="url"
+                id="liveFeedUrlInput"
+                class="text-input"
+                placeholder="https://raw.githubusercontent.com/.../extension/rules.json"
+              />
+              <button type="submit" class="ghost-btn" id="saveFeedUrlBtn">Save</button>
+            </div>
+          </form>
         </div>
 
         <div class="card">

@@ -30,6 +30,11 @@ async function main() {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8')
   );
+  fs.mkdirSync(path.join(rootDir, 'public'), { recursive: true });
+  fs.copyFileSync(
+    path.join(extDir, 'rules.json'),
+    path.join(rootDir, 'public', 'rules.json')
+  );
   const zip = new JSZip();
   const rootFolder = zip.folder('chudblock-extension');
   addDirToZip(rootFolder, extDir);
